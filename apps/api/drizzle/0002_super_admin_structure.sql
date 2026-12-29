@@ -1,0 +1,4 @@
+ALTER TABLE "users" DROP CONSTRAINT "users_organizer_has_organization";--> statement-breakpoint
+INSERT INTO "organizations" ("name") SELECT '8Tickets' WHERE EXISTS (SELECT 1 FROM "users" WHERE "role"::text = 'super_admin' AND "organization_id" IS NULL);--> statement-breakpoint
+UPDATE "users" SET "organization_id" = (SELECT "id" FROM "organizations" WHERE "name" = '8Tickets' ORDER BY "created_at" DESC LIMIT 1) WHERE "role"::text = 'super_admin' AND "organization_id" IS NULL;--> statement-breakpoint
+ALTER TABLE "users" ADD CONSTRAINT "users_creator_has_organization" CHECK ("users"."role" = 'admin' or "users"."organization_id" is not null);

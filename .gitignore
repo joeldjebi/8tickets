@@ -1,0 +1,12 @@
+node_modules
+dist
+.next
+.env
+.env.local
+coverage
+storage
+*.tsbuildinfo
+.DS_Store
+.yarn/*
+!.yarn/patches
+!.yarn/releases

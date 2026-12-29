@@ -1,0 +1,2 @@
+ALTER TABLE "events" ADD COLUMN "free_max" integer;--> statement-breakpoint
+ALTER TABLE "events" ADD CONSTRAINT "events_free_max_range" CHECK ("events"."free_max" is null or "events"."free_max" between 0 and 100000);

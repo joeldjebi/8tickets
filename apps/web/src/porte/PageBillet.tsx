@@ -1,0 +1,369 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { type Cle, dessin, laCle, PAS } from './cle';
+import { garder, lire } from './reserve';
+import { heure, jour, useTelephone } from './telephone';
+
+interface Billet {
+  place: string;
+  category: string;
+  /** « Entrée Nord » ; absente d'un billet gardé avant cette indication. */
+  entrance?: string | null;
+  ref: string;
+  /** Absent pour un billet renforcé : le téléphone porteur le fabrique. */
+  qr: string | null;
+  usedAt: string | null;
+  /** Envoyé à quelqu'un d'autre. */
+  sent: { to: string; canTakeBack: boolean } | null;
+}
+export interface Billets {
+  event: { title: string; venue: string; commune: string; startsAt: string; doorsAt: string; coverFile: string };
+  tickets: Billet[];
+  secured: boolean;
+  now?: string;
+  revealAt?: string;
+  /** Nom du téléphone qui porte les billets. */
+  device?: string | null;
+  hasEmail?: boolean;
+}
+type Panneau = { quoi: 'envoi'; ref: string; place: string } | { quoi: 'code'; id: string; sentTo: string } | null;
+
+async function demander<T = Billets>(token: string, chemin: string, corps?: object): Promise<T> {
+  const res = await fetch(`/api/orders/${token}/${chemin}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(corps ?? {}),
+    signal: AbortSignal.timeout(15_000),
+  }).catch(() => {
+    throw new Error('Pas de réseau. Ce geste demande une connexion.');
+  });
+  const j = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((Array.isArray(j?.message) ? j.message[0] : j?.message) ?? 'Un problème est survenu. Réessayez.');
+  return j;
+}
+
+/** Le billet en plein écran, à montrer à l'entrée. Un billet par écran, on glisse pour passer au suivant. */
+export function PageBillet({ token, billets }: { token: string; billets: Billets }) {
+  useTelephone('/billet/');
+  const [b, setB] = useState(billets);
+  const { event: e, tickets, secured } = b;
+  const [n, setN] = useState(0);
+  const [ouverture] = useState(() => Date.now());
+  const file = useRef<HTMLDivElement>(null);
+  const tous = tickets.every((t) => t.usedAt || t.sent);
+
+  // ---------- Billets renforcés ----------
+  const [cle, setCle] = useState<Cle | null>(null);
+  const [sansCle, setSansCle] = useState(false);
+  /** Heure du site moins heure du téléphone. Inconnue avant la première réponse. */
+  const decalage = useRef(0);
+  const [temps, setTemps] = useState(0);
+  const [panneau, setPanneau] = useState<Panneau>(null);
+  const [erreur, setErreur] = useState('');
+  const [occupe, setOccupe] = useState(false);
+  const [lien, setLien] = useState<{ trace: string; taille: number } | null>(null);
+
+  const recevoir = useCallback(
+    (x: Billets) => {
+      if (x.now) decalage.current = Date.parse(x.now) - Date.now();
+      setB(x);
+      // La page gardée hors ligne peut dater d'avant l'activation : l'état, lui, est toujours le dernier.
+      if (x.secured) void garder(`billet/${token}`, { billets: x, decalage: decalage.current }).catch(() => {});
+    },
+    [token],
+  );
+  const relire = useCallback(async () => {
+    const res = await fetch(`/api/orders/${token}/tickets/screen`, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+    if (res?.ok) recevoir(await res.json());
+    return !!res?.ok;
+  }, [token, recevoir]);
+  useEffect(() => {
+    if (!secured) return;
+    let fini = false;
+    void (async () => {
+      const k = await laCle().catch(() => null);
+      if (fini) return;
+      if (k) setCle(k);
+      else setSansCle(true);
+      if (!matchMedia('(pointer: coarse)').matches) setLien(dessin(location.href));
+      // D'abord ce que le téléphone a gardé : à l'entrée, on n'attend pas un réseau faible.
+      const garde = await lire<{ billets: Billets; decalage: number }>(`billet/${token}`).catch(() => undefined);
+      if (garde && !fini) {
+        decalage.current = garde.decalage;
+        setB(garde.billets);
+        setTemps(Date.now() + decalage.current);
+      }
+      await relire();
+      if (!fini) setTemps(Date.now() + decalage.current);
+    })();
+    const t = setInterval(() => setTemps(Date.now() + decalage.current), 1000);
+    return () => {
+      fini = true;
+      clearInterval(t);
+    };
+  }, [secured, token, relire]);
+  const agir = async (quoi: () => Promise<Panneau | void>) => {
+    setOccupe(true);
+    setErreur('');
+    try {
+      setPanneau((await quoi()) ?? null);
+    } catch (x) {
+      setErreur((x as Error).message);
+    }
+    setOccupe(false);
+  };
+  const activer = (preuve?: object) => agir(async () => recevoir(await demander(token, 'device', { key: cle!.publique, ...preuve })));
+  const demanderCode = () =>
+    agir(async () => {
+      const r = await demander<{ id: string; sentTo: string }>(token, 'device/code');
+      return { quoi: 'code', ...r };
+    });
+  const signe = async (mot: string, ref: string, email?: string) => {
+    const at = Math.floor(temps / 1000);
+    return { ref, at, email, signature: await cle!.signer(['8tickets', mot, ref, email, at].filter((x) => x !== undefined).join('/')) };
+  };
+
+  // L'écran change dès que l'agent a scanné le billet.
+  useEffect(() => {
+    if (tous) return;
+    const t = setInterval(() => void (!document.hidden && relire()), 6000);
+    return () => clearInterval(t);
+  }, [relire, tous]);
+  const aller = (i: number) => file.current!.scrollTo({ left: i * file.current!.clientWidth, behavior: 'smooth' });
+
+  const ici = !secured || (!!cle && b.device === cle.nom);
+  const visible = !secured || (!!temps && temps >= Date.parse(b.revealAt!));
+  const dedans = (t: Billet) => {
+    if (t.sent)
+      return (
+        <div className="etat">
+          <b>Billet envoyé</b>
+          <p>{t.sent.to ? `Il est maintenant à ${t.sent.to}.` : 'Il est à une autre personne.'}</p>
+          {t.sent.canTakeBack && ici && (
+            <>
+              <p>Tant qu’il n’est pas ouvert, vous pouvez le reprendre.</p>
+              <button className="lien" disabled={occupe} onClick={() => agir(async () => recevoir(await demander(token, 'take-back', await signe('reprise', t.ref))))}>
+                Reprendre le billet
+              </button>
+            </>
+          )}
+        </div>
+      );
+    if (!secured) return <Dessin trace={t.qr!} taille={25} />;
+    if (t.usedAt) return <div className="etat" />;
+    if (sansCle)
+      return (
+        <div className="etat">
+          <b>Navigateur non compatible</b>
+          <p>Ouvrez ce lien dans Chrome ou Safari, hors navigation privée, ou dans l’application 8Tickets.</p>
+        </div>
+      );
+    if (!cle || !temps) return <div className="etat" />;
+    if (!ici)
+      return (
+        <div className="etat">
+          {lien ? (
+            <>
+              <b>Ouvrez-le sur votre téléphone</b>
+              <svg className="lienqr" viewBox={`-2 -2 ${lien.taille + 4} ${lien.taille + 4}`} shapeRendering="crispEdges" role="img" aria-label="QR code du lien, pas un billet">
+                <path d={lien.trace} />
+              </svg>
+              <p>Scannez avec l’appareil photo de votre téléphone. Ceci n’est pas votre billet.</p>
+            </>
+          ) : b.device ? (
+            <>
+              <b>Sur un autre téléphone</b>
+              <p>Ce billet ne s’affiche que sur un seul téléphone. Pour le mettre sur celui-ci, il faut un code reçu par e-mail.</p>
+              <button className="gros rouge" disabled={occupe} onClick={demanderCode}>
+                Utiliser ce téléphone
+              </button>
+            </>
+          ) : (
+            <>
+              <b>Mettez-le sur ce téléphone</b>
+              <p>Pour éviter les copies, votre billet ne s’affichera que sur un seul téléphone : celui que vous aurez à l’entrée.</p>
+              <button className="gros rouge" disabled={occupe} onClick={() => activer()}>
+                Utiliser ce téléphone
+              </button>
+            </>
+          )}
+        </div>
+      );
+    if (!visible)
+      return (
+        <div className="etat">
+          <Cadenas />
+          <b>Le QR code arrive</b>
+          <p>
+            Il apparaîtra ici le {jour(b.revealAt!)} à {heure(b.revealAt!)}, même sans réseau.
+          </p>
+        </div>
+      );
+    return <QrTournant cle={cle} reference={t.ref} temps={temps} />;
+  };
+  const envoyable = secured && ici && cle;
+
+  return (
+    <main className="billet">
+      <header>
+        {/* Rechargement complet voulu : le site public a ses propres styles. */}
+        <a href={`/commande/${token}`}>Retour</a>
+        {tickets.length > 1 && (
+          <span role="status">
+            Billet {n + 1} sur {tickets.length}
+          </span>
+        )}
+      </header>
+      <div className="file" ref={file} onScroll={(x) => setN(Math.round(x.currentTarget.scrollLeft / x.currentTarget.clientWidth))}>
+        {tickets.map((t, i) => (
+          <article key={i} className={t.usedAt ? 'entre' : ''}>
+            <div className="titre">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/covers/${e.coverFile}`} alt="" />
+              <div>
+                <h1>{e.title}</h1>
+                <p>
+                  {jour(e.startsAt)}, {heure(e.startsAt)}
+                  <br />
+                  {e.venue}, {e.commune}
+                </p>
+              </div>
+            </div>
+            <div className="qr">
+              {dedans(t)}
+              {t.usedAt && !t.sent && (
+                <p className="venu" role="status">
+                  <b>Bienvenue !</b>Entré à {heure(t.usedAt)}
+                </p>
+              )}
+            </div>
+            <strong>{t.place}</strong>
+            <p>{t.category}</p>
+            {t.entrance && <p className="parou">{t.entrance}</p>}
+            {envoyable && !t.sent && !t.usedAt && (
+              <button
+                className="lien"
+                onClick={() => {
+                  setErreur('');
+                  setPanneau({ quoi: 'envoi', ref: t.ref, place: t.place });
+                }}
+              >
+                Envoyer à un ami
+              </button>
+            )}
+          </article>
+        ))}
+      </div>
+      {tickets.length > 1 && (
+        <nav aria-label="Vos billets">
+          <button onClick={() => aller(n - 1)} disabled={!n}>
+            Précédent
+          </button>
+          <button onClick={() => aller(n + 1)} disabled={n === tickets.length - 1}>
+            Suivant
+          </button>
+        </nav>
+      )}
+      <p className="conseil" role={erreur && !panneau ? 'alert' : undefined}>
+        {erreur && !panneau
+          ? erreur
+          : tickets.every((t) => t.usedAt)
+            ? 'Bonne soirée !'
+            : secured
+              ? ici && visible
+                ? 'Le QR code change sans arrêt : une capture ne permet pas d’entrer. Il marche aussi sans réseau.'
+                : 'Un billet, un téléphone, une entrée.'
+              : 'Montrez cet écran à l’agent, luminosité au maximum. Ouvert une fois, il marche aussi sans réseau.'}
+      </p>
+      {Date.parse(e.startsAt) + 4 * 3_600_000 < (temps || ouverture) && (
+        <a className="gros" href={`/avis/${token}`}>
+          Donner mon avis
+        </a>
+      )}
+      {panneau && (
+        <Feuille titre={panneau.quoi === 'envoi' ? 'Envoyer à un ami' : 'Entrez le code'} onClose={() => setPanneau(null)}>
+          <form
+            className="saisie"
+            onSubmit={(x) => {
+              x.preventDefault();
+              const v = String(new FormData(x.currentTarget).get('v')).trim();
+              if (panneau.quoi === 'code') return void activer({ request: panneau.id, code: v });
+              void agir(async () => recevoir(await demander(token, 'send', await signe('envoi', panneau.ref, v.toLowerCase()))));
+            }}
+          >
+            {panneau.quoi === 'envoi' ? (
+              <>
+                <p>
+                  <b>{panneau.place}</b> quittera ce téléphone et n’ouvrira l’entrée que sur celui de votre ami.
+                </p>
+                <label>
+                  E-mail de votre ami
+                  <input key="e" name="v" type="email" autoComplete="off" autoCapitalize="none" maxLength={200} required autoFocus />
+                </label>
+              </>
+            ) : (
+              <>
+                <p>Nous l’avons envoyé à {panneau.sentTo}. Regardez aussi dans les indésirables.</p>
+                <label>
+                  Code à 6 chiffres
+                  <input key="c" name="v" className="code" inputMode="numeric" autoComplete="one-time-code" maxLength={9} required autoFocus />
+                </label>
+              </>
+            )}
+            <p role="alert">{erreur}</p>
+            <button className="gros rouge" disabled={occupe}>
+              {panneau.quoi === 'envoi' ? 'Envoyer le billet' : 'Mettre sur ce téléphone'}
+            </button>
+          </form>
+        </Feuille>
+      )}
+    </main>
+  );
+}
+
+const Dessin = ({ trace, taille }: { trace: string; taille: number }) => (
+  <svg viewBox={`-2 -2 ${taille + 4} ${taille + 4}`} shapeRendering="crispEdges" role="img" aria-label="QR code du billet">
+    <path d={trace} />
+  </svg>
+);
+const Cadenas = () => (
+  <svg className="cadenas" viewBox="0 0 48 48" aria-hidden="true">
+    <path d="M10 22h28v20H10zM16 22v-7a8 8 0 0 1 16 0v7M24 30v5" />
+  </svg>
+);
+
+/** Signé à nouveau à chaque tranche de quinze secondes, par ce téléphone. */
+function QrTournant({ cle, reference, temps }: { cle: Cle; reference: string; temps: number }) {
+  const [d, setD] = useState<{ trace: string; taille: number } | null>(null);
+  const tranche = Math.floor(temps / 1000 / PAS);
+  useEffect(() => {
+    let fini = false;
+    void cle.qr(reference, tranche * PAS * 1000).then((x) => !fini && setD(x));
+    return () => {
+      fini = true;
+    };
+  }, [cle, reference, tranche]);
+  if (!d) return <div className="etat" />;
+  return (
+    <>
+      <Dessin {...d} />
+      {/* Redémarre à chaque nouveau QR code : l'agent voit que l'écran est vivant. */}
+      <i className="vivant" key={tranche} style={{ animationDuration: `${PAS}s` }} aria-hidden="true" />
+    </>
+  );
+}
+
+function Feuille({ titre, onClose, children }: { titre: string; onClose: () => void; children: React.ReactNode }) {
+  const d = useRef<HTMLDialogElement>(null);
+  useEffect(() => d.current!.showModal(), []);
+  return (
+    <dialog ref={d} className="feuille" aria-label={titre} onClose={onClose} onClick={(x) => x.target === d.current && onClose()}>
+      <div>
+        <h2>{titre}</h2>
+        <button onClick={onClose}>Fermer</button>
+      </div>
+      {children}
+    </dialog>
+  );
+}

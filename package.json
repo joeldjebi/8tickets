@@ -1,0 +1,16 @@
+{
+  "name": "8tickets",
+  "private": true,
+  "packageManager": "yarn@4.19.0",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "db:up": "docker compose up -d --wait",
+    "db:migrate": "yarn workspace api db:migrate",
+    "db:seed": "yarn workspace api db:seed",
+    "dev": "yarn workspaces foreach -Apiv run dev",
+    "build": "yarn workspaces foreach -Apv run build",
+    "test": "yarn workspace api test"
+  }
+}
