@@ -18,10 +18,10 @@ export async function Reversements({ admin, organisateur, annuler = false }: { a
   return (
     <>
       <div className="chiffres">
-        <Chiffre nom={admin ? 'À verser maintenant' : 'À recevoir maintenant'} valeur={francs(t.readyXof)} note="Événements terminés" />
-        <Chiffre nom={t.dueXof < 0 ? 'Trop versé' : admin ? 'Reste dû en tout' : 'Vous revient encore'} valeur={francs(Math.abs(t.dueXof))} note={t.dueXof < 0 ? 'À récupérer ou à déduire' : 'Avec les événements à venir'} />
-        <Chiffre nom="Déjà versé" valeur={francs(t.paidXof)} note={plural(r.list.filter((p) => !p.cancelledAt).length, 'reversement', 'reversements')} />
-        <Chiffre nom={admin ? 'Part des organisateurs' : 'Votre part des ventes'} valeur={francs(t.netXof)} note="Ventes moins commission" part={t.netXof > 0 ? Math.min(1, t.paidXof / t.netXof) : 0} />
+        <Chiffre icone="reversements" nom={admin ? 'À verser maintenant' : 'À recevoir maintenant'} valeur={francs(t.readyXof)} note="Événements terminés" />
+        <Chiffre icone="historique" nom={t.dueXof < 0 ? 'Trop versé' : admin ? 'Reste dû en tout' : 'Vous revient encore'} valeur={francs(Math.abs(t.dueXof))} note={t.dueXof < 0 ? 'À récupérer ou à déduire' : 'Avec les événements à venir'} />
+        <Chiffre icone="valide" nom="Déjà versé" valeur={francs(t.paidXof)} note={plural(r.list.filter((p) => !p.cancelledAt).length, 'reversement', 'reversements')} />
+        <Chiffre icone="argent" nom={admin ? 'Part des organisateurs' : 'Votre part des ventes'} valeur={francs(t.netXof)} note="Ventes moins commission" part={t.netXof > 0 ? Math.min(1, t.paidXof / t.netXof) : 0} />
       </div>
       {admin && !organisateur && (
         <section className="carte bloc">

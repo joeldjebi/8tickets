@@ -1,38 +1,49 @@
 import Link from 'next/link';
 import { lire, type Recherche } from '@/gestion/filtre';
-import { plural } from '@/gestion/format';
-import { Icon } from '@/gestion/ico';
+import { Actualiser } from '@/gestion/Actualiser';
+import { day, francs, nombre, plural } from '@/gestion/format';
 import type { Refunds } from '@/gestion/Remboursements';
 import { Ventes } from '@/gestion/Tableaux';
-import { Creer, Evenements, Titre } from '@/gestion/ui';
+import { Chiffre, Creer, Evenements, Titre } from '@/gestion/ui';
 import { VueStats } from '@/gestion/Vues';
-import { asUser, requireRole, type EventList, type SaleList } from '@/lib/api';
+import { asUser, requireRole, type EventList, type PayoutOverview, type SaleList } from '@/lib/api';
 
 export default async function Page({ searchParams }: { searchParams: Recherche }) {
   const me = await requireRole('super_admin', 'accountant');
-  const [valeurs, events, refunds, sales] = await Promise.all([lire(searchParams), asUser<EventList>('/admin/reports/events'), asUser<Refunds>('/admin/payments/refunds'), asUser<SaleList>('/admin/reports/sales')]);
+  const [valeurs, events, refunds, sales, payouts] = await Promise.all([lire(searchParams), asUser<EventList>('/admin/reports/events'), asUser<Refunds>('/admin/payments/refunds'), asUser<SaleList>('/admin/reports/sales'), asUser<PayoutOverview>('/admin/payouts')]);
   const waiting = me.access === 'owner' ? (events?.counts.submitted ?? 0) : 0;
   const online = events?.list.filter((e) => e.status === 'published' && !e.past) ?? [];
   return (
     <>
-      <Titre titre="Tableau de bord" action={me.access === 'owner' && <Creer href="/admin/evenements/nouveau" />} />
-      {(waiting > 0 || !!refunds?.count) && (
-        <div className="alertes">
-          {waiting > 0 && (
-            <Link href="/admin/evenements?vue=submitted">
-              {plural(waiting, 'événement à valider', 'événements à valider')}
-              <Icon name="suite" />
-            </Link>
-          )}
-          {!!refunds?.count && (
-            <Link href="/admin/remboursements">
-              {plural(refunds.count, 'remboursement à faire', 'remboursements à faire')}
-              <Icon name="suite" />
-            </Link>
-          )}
-        </div>
-      )}
-      <VueStats admin chemin="/admin" valeurs={valeurs} />
+      <Titre
+        titre="Vue d’ensemble"
+        action={
+          <div className="gestes">
+            <Actualiser />
+            {me.access === 'owner' && <Creer href="/admin/evenements/nouveau" />}
+          </div>
+        }
+      >
+        <span className="date">{day(new Date().toISOString())}</span>
+      </Titre>
+      <VueStats
+        admin
+        chemin="/admin"
+        valeurs={valeurs}
+        ensemble={{
+          cartes: (
+            <>
+              <Chiffre icone="evenements" nom="Événements en ligne" valeur={nombre(online.length)} note={plural(online.reduce((n, e) => n + e.sold, 0), 'place vendue', 'places vendues')} />
+              <Chiffre icone="reversements" nom="À reverser aux organisateurs" valeur={francs(Math.max(0, payouts?.totals.dueXof ?? 0))} note="Avec les événements à venir" />
+            </>
+          ),
+          traiter: [
+            ...(me.access === 'owner' ? [{ icone: 'evenements' as const, nom: 'Événements à valider', valeur: waiting, href: '/admin/evenements?vue=submitted' }] : []),
+            { icone: 'remboursements', nom: 'Remboursements à faire', valeur: refunds?.count ?? 0, href: '/admin/remboursements' },
+            { icone: 'reversements', nom: 'À verser maintenant', valeur: Math.max(0, payouts?.totals.readyXof ?? 0), argent: true, href: '/admin/reversements' },
+          ],
+        }}
+      />
       <section className="carte bloc">
         <div className="tete">
           <h2>Dernières ventes</h2>

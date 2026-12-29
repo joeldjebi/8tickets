@@ -6,9 +6,9 @@ import { useEffect, useState } from 'react';
 import { send } from './client';
 import { Icon, type ICONS } from './ico';
 
-export type NavLink = { href: string; text: string; icon: keyof typeof ICONS; badge?: number };
+export type NavLink = { href: string; text: string; icon: keyof typeof ICONS; badge?: number; groupe: string };
 /** Menu de gauche ; sur téléphone, il s'ouvre depuis la barre du haut. */
-export function Sidebar({ name, email, links, compte }: { name: string; email: string; links: NavLink[]; compte: string }) {
+export function Sidebar({ name, role, email, links, compte }: { name: string; role: string; email: string; links: NavLink[]; compte: string }) {
   // La création d'un événement a sa propre adresse, hors du menu.
   const path = usePathname().replace(/^\/organisateur\/nouveau$/, '/organisateur/evenements');
   const [open, setOpen] = useState(false);
@@ -34,10 +34,19 @@ export function Sidebar({ name, email, links, compte }: { name: string; email: s
       </div>
       {open && <button className="voile" aria-label="Fermer le menu" onClick={() => setOpen(false)} />}
       <aside className={`cotes${open ? ' ouvert' : ''}`} id="menu">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="logo" src="/logo.png" alt="8Tickets" width={800} height={175} />
+        <div className="marque">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/marque.png" alt="" width={160} height={160} />
+          <span>
+            <b>8Tickets</b>
+            <small>{role}</small>
+          </span>
+        </div>
         <nav aria-label="Votre espace">
-          {links.map((l) => (
+          {[...new Set(links.map((l) => l.groupe))].map((g) => (
+            <section key={g} aria-label={g}>
+              <h2>{g}</h2>
+              {links.filter((l) => l.groupe === g).map((l) => (
             <Link key={l.href} href={l.href} aria-current={l.href === here ? 'page' : undefined} onClick={() => setOpen(false)}>
               <Icon name={l.icon} />
               {l.text}
@@ -48,6 +57,8 @@ export function Sidebar({ name, email, links, compte }: { name: string; email: s
                 </b>
               )}
             </Link>
+              ))}
+            </section>
           ))}
         </nav>
         <div className="bas">

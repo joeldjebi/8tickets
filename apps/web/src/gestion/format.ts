@@ -21,10 +21,9 @@ export const ROLES: Record<Access, string> = { owner: 'Responsable', assistant: 
 export const METHODS: Record<string, string> = { orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money', wave: 'Wave', card: 'Carte bancaire' };
 export const PROVIDERS: Record<string, string> = { fineopay: 'FineoPay', simulator: 'Simulateur' };
 export const weekday = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { weekday: 'long', timeZone: 'Africa/Abidjan' });
-/** Haut de l'échelle : 1, 2 ou 5 suivi de zéros. */
-export const rond = (n: number) => {
-  const p = 10 ** Math.floor(Math.log10(n));
-  return [1, 2, 5, 10].find((k) => k * p >= n)! * p;
+/** Haut de l'échelle partagé en quatre graduations entières. */
+export const haut = (n: number) => {
+  const pas = Math.max(1, n / 4);
+  const p = 10 ** Math.floor(Math.log10(pas));
+  return 4 * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((k) => k * p).find((k) => k >= pas && Number.isInteger(k))!;
 };
-/** Pour ce qui se compte : la demi-graduation reste un nombre entier. */
-export const rondPair = (n: number) => rond(n) + (rond(n) % 2);

@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import { lire, type Recherche } from '@/gestion/filtre';
-import { Creer, Evenements, Titre } from '@/gestion/ui';
+import { Actualiser } from '@/gestion/Actualiser';
+import { day, francs, nombre, plural } from '@/gestion/format';
+import { Chiffre, Creer, Evenements, Titre } from '@/gestion/ui';
 import { Ventes } from '@/gestion/Tableaux';
 import { VueStats } from '@/gestion/Vues';
-import { asUser, requireRole, type EventList, type SaleList } from '@/lib/api';
+import { asUser, requireRole, type EventList, type PayoutOverview, type SaleList } from '@/lib/api';
 
 const ETAPES = [
   ['Déposez votre affiche', 'Le nom, la date et la description de votre événement.'],
@@ -13,8 +15,9 @@ const ETAPES = [
 
 export default async function Page({ searchParams }: { searchParams: Recherche }) {
   const me = await requireRole('organizer', 'accountant');
-  const [valeurs, r, sales] = await Promise.all([lire(searchParams), asUser<EventList>('/organizer/reports/events'), asUser<SaleList>('/organizer/reports/sales')]);
+  const [valeurs, r, sales, payouts] = await Promise.all([lire(searchParams), asUser<EventList>('/organizer/reports/events'), asUser<SaleList>('/organizer/reports/sales'), asUser<PayoutOverview>('/organizer/payouts')]);
   const next = r?.list.filter((e) => !(e.status === 'published' && e.past)) ?? [];
+  const online = next.filter((e) => e.status === 'published');
   const create = me.access === 'owner' && <Creer href="/organisateur/nouveau" />;
   if (!r?.list.length)
     return (
@@ -36,8 +39,35 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
     );
   return (
     <>
-      <Titre titre="Tableau de bord" action={create} />
-      <VueStats admin={false} chemin="/organisateur" valeurs={valeurs} />
+      <Titre
+        titre="Vue d’ensemble"
+        action={
+          <div className="gestes">
+            <Actualiser />
+            {create}
+          </div>
+        }
+      >
+        <span className="date">{day(new Date().toISOString())}</span>
+      </Titre>
+      <VueStats
+        admin={false}
+        chemin="/organisateur"
+        valeurs={valeurs}
+        ensemble={{
+          cartes: (
+            <>
+              <Chiffre icone="evenements" nom="Événements en ligne" valeur={nombre(online.length)} note={plural(online.reduce((n, e) => n + e.sold, 0), 'place vendue', 'places vendues')} />
+              <Chiffre icone="reversements" nom="À recevoir maintenant" valeur={francs(Math.max(0, payouts?.totals.readyXof ?? 0))} note="Événements terminés" />
+            </>
+          ),
+          traiter: [
+            { icone: 'crayon', nom: 'Événements à corriger', valeur: r.counts.rejected ?? 0, href: '/organisateur/evenements?vue=rejected' },
+            { icone: 'evenements', nom: 'Brouillons à terminer', valeur: r.counts.draft ?? 0, href: '/organisateur/evenements?vue=draft' },
+            { icone: 'historique', nom: 'En attente de notre validation', valeur: r.counts.submitted ?? 0 },
+          ],
+        }}
+      />
       <section className="carte bloc">
         <div className="tete">
           <h2>Dernières ventes</h2>

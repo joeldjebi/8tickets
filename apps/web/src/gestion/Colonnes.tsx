@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { Installs, Stats } from '@/lib/api';
-import { francs, nombre, plural, rondPair } from './format';
+import { francs, nombre, plural, haut } from './format';
 
 const MESURES = [
   ['ticketsXof', 'Ventes'],
@@ -41,7 +41,7 @@ function useLargeur() {
  * infobulle au survol, au toucher et au clavier (flèches).
  * `aire` : une courbe ; `colonnes` : une barre par point.
  */
-function Trace({ pts, genre, top, reperes, vide, libelle, bas = false }: { pts: Pt[]; genre: 'aire' | 'colonnes'; top: number; reperes: number[]; vide?: string; libelle: string; bas?: boolean }) {
+function Trace({ pts, genre, top, reperes, vide, libelle, bas = false }: { pts: Pt[]; genre: 'aire' | 'colonnes'; top: number; reperes?: number[]; vide?: string; libelle: string; bas?: boolean }) {
   const [ref, w] = useLargeur();
   const [actif, setActif] = useState<number | null>(null);
   const petit = w < 480;
@@ -52,6 +52,9 @@ function Trace({ pts, genre, top, reperes, vide, libelle, bas = false }: { pts: 
   const n = pts.length;
   const marge = genre === 'aire' ? 10 : 0;
   const pas = genre === 'aire' ? (n > 1 ? (iw - 2 * marge) / (n - 1) : 0) : iw / n;
+  // Une date sous chaque barre, ou une sur deux, trois… quand la place manque.
+  const saut = Math.max(1, Math.ceil(54 / pas));
+  const marques = reperes ?? pts.map((_, i) => i).filter((i) => (n - 1 - i) % saut === 0);
   const x = (i: number) => (genre === 'aire' ? m.g + (n > 1 ? marge + i * pas : iw / 2) : m.g + (i + 0.5) * pas);
   const y = (v: number) => m.h + ih - (v / top) * ih;
   const trouve = (clientX: number, el: Element) => {
@@ -76,7 +79,7 @@ function Trace({ pts, genre, top, reperes, vide, libelle, bas = false }: { pts: 
     <div className={`trace${bas ? ' bas' : ''}`} ref={ref}>
       <div role="group" tabIndex={0} aria-label={`${libelle}. Flèches gauche et droite pour parcourir les valeurs.`} onKeyDown={cle} onFocus={() => actif === null && setActif(pts.reduce((b, q, i) => (q.v > pts[b].v ? i : b), 0))} onBlur={() => setActif(null)}>
         <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
-          {[0, 0.5, 1].map((f) => (
+          {[0, 0.25, 0.5, 0.75, 1].map((f) => (
             <g key={f}>
               <line x1={m.g} x2={w - m.d} y1={y(top * f)} y2={y(top * f)} className={f ? 'grille' : 'axe'} />
               <text x={m.g - 8} y={y(top * f) + 4} textAnchor="end" className="val">
@@ -84,8 +87,8 @@ function Trace({ pts, genre, top, reperes, vide, libelle, bas = false }: { pts: 
               </text>
             </g>
           ))}
-          {reperes.map((i, k) => (
-            <text key={i} x={k === 0 ? m.g : k === reperes.length - 1 && reperes.length > 1 ? w - m.d : x(i)} y={h - 8} textAnchor={k === 0 ? 'start' : k === reperes.length - 1 && reperes.length > 1 ? 'end' : 'middle'} className="val">
+          {marques.map((i, k) => (
+            <text key={i} x={genre === 'colonnes' ? Math.min(x(i), w - 20) : k === 0 ? m.g : k === marques.length - 1 && marques.length > 1 ? w - m.d : x(i)} y={h - 8} textAnchor={genre === 'colonnes' ? 'middle' : k === 0 ? 'start' : k === marques.length - 1 && marques.length > 1 ? 'end' : 'middle'} className="val">
               {pts[i].court}
             </text>
           ))}
@@ -98,9 +101,9 @@ function Trace({ pts, genre, top, reperes, vide, libelle, bas = false }: { pts: 
           )}
           {genre === 'colonnes' &&
             pts.map((q, i) => {
-              const l = Math.min(petit ? 7 : 14, pas * 0.62);
+              const l = Math.min(petit ? 18 : 30, pas * 0.6);
               const hh = q.v ? Math.max(2, base - y(q.v)) : 0;
-              return <rect key={q.cle} x={x(i) - l / 2} y={base - hh} width={l} height={hh} rx={Math.min(3, l / 2)} className={`col${actif !== null && actif !== i ? ' pale' : ''}${actif === i ? ' vif' : ''}`} />;
+              return <rect key={q.cle} x={x(i) - l / 2} y={base - hh} width={l} height={hh} rx={Math.min(4, l / 3)} className={`col${actif !== null && actif !== i ? ' pale' : ''}${actif === i ? ' vif' : ''}`} />;
             })}
           {p && actif !== null && genre === 'aire' && (
             <>
@@ -159,7 +162,7 @@ export function CourbeApp({ serie, pas }: { serie: Installs['series']; pas: Inst
   const reperes = n < 5 ? pts.map((_, i) => i) : [0, 1, 2, 3].map((i) => Math.round((i * (n - 1)) / 3));
   return (
     <>
-      <Trace pts={pts} genre={mois || n <= 7 ? 'colonnes' : 'aire'} top={best ? rondPair(best) : 4} reperes={reperes} vide={best ? undefined : 'Aucune installation sur cette période'} libelle={`Courbe des installations ${mois ? 'par mois' : 'par jour'}`} />
+      <Trace pts={pts} genre={mois || n <= 31 ? 'colonnes' : 'aire'} top={best ? haut(best) : 4} reperes={mois || n <= 31 ? undefined : reperes} vide={best ? undefined : 'Aucune installation sur cette période'} libelle={`Courbe des installations ${mois ? 'par mois' : 'par jour'}`} />
       {best > 0 && (
         <details className="detail">
           <summary>Voir les chiffres {mois ? 'mois par mois' : 'jour par jour'}</summary>
@@ -197,13 +200,13 @@ export function CourbeApp({ serie, pas }: { serie: Installs['series']; pas: Inst
 }
 
 /** Ventes dans le temps ; les mêmes chiffres sont dans le tableau dessous. */
-export function Colonnes({ serie, pas }: { serie: Stats['series']; pas: Stats['step'] }) {
+export function Colonnes({ serie, pas, periode }: { serie: Stats['series']; pas: Stats['step']; periode: string }) {
   const [mesure, setMesure] = useState<(typeof MESURES)[number][0]>('ticketsXof');
   const mois = pas === 'month';
   const nom = (d: string) => new Date(d).toLocaleDateString('fr-FR', mois ? { month: 'long', year: 'numeric', timeZone: 'UTC' } : { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' });
   const bref = (d: string) => new Date(d).toLocaleDateString('fr-FR', mois ? { month: 'short', year: '2-digit', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const best = Math.max(0, ...serie.map((d) => d[mesure]));
-  const top = best ? rondPair(best) : 4;
+  const top = best ? haut(best) : 4;
   const total = serie.reduce((n, d) => n + d[mesure], 0);
   const n = serie.length;
   const fmt = (d: Stats['series'][number], m: typeof mesure) => (m === 'ticketsXof' ? francs(d.ticketsXof) : m === 'seats' ? plural(d.seats, 'billet', 'billets') : plural(d.orders, 'commande', 'commandes'));
@@ -220,6 +223,9 @@ export function Colonnes({ serie, pas }: { serie: Stats['series']; pas: Stats['s
   return (
     <>
       <div className="mesures">
+        <h2>
+          Ventes {mois ? 'par mois' : 'par jour'} <small>{periode}</small>
+        </h2>
         <div role="group" aria-label="Mesure affichée">
           {MESURES.map(([cle, texte]) => (
             <button key={cle} type="button" aria-pressed={mesure === cle} onClick={() => setMesure(cle)}>
@@ -227,12 +233,11 @@ export function Colonnes({ serie, pas }: { serie: Stats['series']; pas: Stats['s
             </button>
           ))}
         </div>
-        <p className="total">
-          <small>Total de la période</small>
-          <b>{mesure === 'ticketsXof' ? francs(total) : nombre(total)}</b>
-        </p>
       </div>
-      <Trace pts={pts} genre={mois || n <= 7 ? 'colonnes' : 'aire'} top={top} reperes={reperes} vide={best ? undefined : 'Aucune vente sur cette période'} libelle={`Courbe des ${mesure === 'ticketsXof' ? 'ventes' : mesure === 'seats' ? 'billets' : 'commandes'} ${mois ? 'par mois' : 'par jour'}`} />
+      <p className="somme">
+        Total : <b>{mesure === 'ticketsXof' ? francs(total) : mesure === 'seats' ? plural(total, 'billet', 'billets') : plural(total, 'commande', 'commandes')}</b>
+      </p>
+      <Trace pts={pts} genre={mois || n <= 31 ? 'colonnes' : 'aire'} top={top} reperes={mois || n <= 31 ? undefined : reperes} vide={best ? undefined : 'Aucune vente sur cette période'} libelle={`Courbe des ${mesure === 'ticketsXof' ? 'ventes' : mesure === 'seats' ? 'billets' : 'commandes'} ${mois ? 'par mois' : 'par jour'}`} />
       {pic && best > 0 && n > 2 && (
         <p className="sous pic">
           {mois ? 'Meilleur mois' : 'Meilleur jour'} : {nom(pic.day)}, {fmt(pic, mesure)}.
@@ -274,5 +279,5 @@ export function Colonnes({ serie, pas }: { serie: Stats['series']; pas: Stats['s
 export function HeuresGraphe({ heures }: { heures: Stats['hours'] }) {
   const max = Math.max(0, ...heures.map((h) => h.orders));
   const pts: Pt[] = heures.map((h) => ({ cle: String(h.hour), v: h.orders, titre: `De ${h.hour} h à ${h.hour + 1} h`, valeur: plural(h.orders, 'commande', 'commandes'), details: [], court: `${h.hour} h` }));
-  return <Trace pts={pts} genre="colonnes" top={rondPair(max || 2)} reperes={[0, 6, 12, 18, 23].filter((i) => i < pts.length)} libelle={`Commandes par heure : ${heures.filter((h) => h.orders).map((h) => `${h.hour} h, ${h.orders}`).join(' ; ')}`} bas />;
+  return <Trace pts={pts} genre="colonnes" top={haut(max || 2)} reperes={[0, 6, 12, 18, 23].filter((i) => i < pts.length)} libelle={`Commandes par heure : ${heures.filter((h) => h.orders).map((h) => `${h.hour} h, ${h.orders}`).join(' ; ')}`} bas />;
 }

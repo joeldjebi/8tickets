@@ -40,10 +40,10 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
       <Filtres champs={CHAMPS} valeurs={v} chercher="Structure, contact ou e-mail" />
       {t && (
         <div className="chiffres">
-          <Chiffre nom="Organisateurs" valeur={nombre(t.organizers)} note={`${nombre(t.active)} avec un événement en ligne`} />
-          <Chiffre nom="Billets vendus" valeur={nombre(t.seats)} />
-          <Chiffre nom="Ventes" valeur={francs(t.revenueXof)} note="Hors frais de service" />
-          <Chiffre nom="Commission de 8Tickets" valeur={francs(t.commissionXof)} note={`Leur revient : ${francs(t.netXof)}`} />
+          <Chiffre icone="organisateurs" nom="Organisateurs" valeur={nombre(t.organizers)} note={`${nombre(t.active)} avec un événement en ligne`} />
+          <Chiffre icone="valide" nom="Billets vendus" valeur={nombre(t.seats)} />
+          <Chiffre icone="ventes" nom="Ventes" valeur={francs(t.revenueXof)} note="Hors frais de service" />
+          <Chiffre icone="argent" nom="Commission de 8Tickets" valeur={francs(t.commissionXof)} note={`Leur revient : ${francs(t.netXof)}`} />
         </div>
       )}
       <section className="carte bloc">

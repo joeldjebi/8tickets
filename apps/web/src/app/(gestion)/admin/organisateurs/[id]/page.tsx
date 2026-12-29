@@ -125,9 +125,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       {onglet === 'infos' && (
         <>
           <div className="chiffres trois">
-            <Chiffre nom="Inscription" valeur={petiteDate(g.createdAt)} />
-            <Chiffre nom="Comptes" valeur={nombre(g.users.length)} />
-            <Chiffre nom="Salles demandées" valeur={nombre(g.halls.length)} />
+            <Chiffre icone="evenements" nom="Inscription" valeur={petiteDate(g.createdAt)} />
+            <Chiffre icone="equipe" nom="Comptes" valeur={nombre(g.users.length)} />
+            <Chiffre icone="salles" nom="Salles demandées" valeur={nombre(g.halls.length)} />
           </div>
           <section className="carte bloc">
             <h2>Comptes</h2>

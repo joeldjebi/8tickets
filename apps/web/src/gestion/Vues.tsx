@@ -5,7 +5,7 @@ import { Filtres, type Champ } from './Filtres';
 import { francs, METHODS, nombre, plural } from './format';
 import { Aboutis, Classement, Cles, Courbe, Heures, parMoyen, parNom } from './Graphiques';
 import { Acheteurs, Fichiers, Pages, Ventes } from './Tableaux';
-import { Chiffre, Evenements } from './ui';
+import { type ATraiter, Chiffre, Evenements, Palmares, Traiter } from './ui';
 
 /** Écrans communs aux deux espaces. `admin` : le super admin ; `fixes` : ce que la page impose (un événement, une structure). */
 interface Vue {
@@ -35,7 +35,8 @@ export function lieux(c: Choices, v: Valeurs, fixes: Valeurs): Champ[] {
 const garder = (v: Valeurs): Valeurs => (v.onglet ? { onglet: v.onglet } : {});
 
 /** Chiffres et graphiques, avec leur période. */
-export async function VueStats({ admin, chemin, valeurs: v, fixes = {}, periode = '30', children }: Vue & { periode?: string; children?: React.ReactNode }) {
+/** `ensemble` : la page d'accueil de l'espace, avec ses cartes en plus et ce qui attend. */
+export async function VueStats({ admin, chemin, valeurs: v, fixes = {}, periode = '30', ensemble, children }: Vue & { periode?: string; ensemble?: { cartes: React.ReactNode; traiter: ATraiter[] }; children?: React.ReactNode }) {
   const [s, c] = await Promise.all([asUser<Stats>(versApi(`${api(admin)}/stats`, { jours: periode, ...(v.du || v.au ? { jours: '' } : {}), ...v }, fixes)), choix(admin)]);
   const evenements = `/${admin ? 'admin' : 'organisateur'}/evenements`;
   return (
@@ -45,19 +46,40 @@ export async function VueStats({ admin, chemin, valeurs: v, fixes = {}, periode 
         <Refus chemin={vers(chemin, garder(v))} />
       ) : (
         <>
-          <Cles stats={s} admin={admin} />
+          <Cles stats={s} admin={admin} enPlus={ensemble?.cartes} />
           <Courbe stats={s} />
+          {ensemble && (
+            <div className="trio">
+              <section className="carte bloc">
+                <div className="tete">
+                  <h2>Meilleurs événements</h2>
+                  <Link href={evenements}>Tout voir</Link>
+                </div>
+                <Palmares lignes={s.events.map((e) => ({ ...e, href: `${evenements}/${e.id}/ventes` }))} />
+              </section>
+              <section className="carte bloc">
+                <div className="tete">
+                  <h2>{admin ? 'Meilleurs organisateurs' : 'Meilleures catégories'}</h2>
+                  {admin && <Link href="/admin/organisateurs">Tout voir</Link>}
+                </div>
+                <Palmares lignes={admin ? s.organizers.map((o) => ({ ...o, href: `/admin/organisateurs/${o.id}` })) : s.categories} />
+              </section>
+              <Traiter lignes={ensemble.traiter} />
+            </div>
+          )}
           <div className="paire">
-            {s.events.length > 0 && (
+            {!ensemble && s.events.length > 0 && (
               <section className="carte bloc">
                 <h2>Événements qui vendent le plus</h2>
                 <Classement lignes={parNom(s.events, (id) => `${evenements}/${id}/ventes`)} />
               </section>
             )}
-            <section className="carte bloc">
-              <h2>Catégories de billets</h2>
-              <Classement lignes={parNom(s.categories)} />
-            </section>
+            {(!ensemble || admin) && (
+              <section className="carte bloc">
+                <h2>Catégories de billets</h2>
+                <Classement lignes={parNom(s.categories)} />
+              </section>
+            )}
             <section className="carte bloc">
               <div className="tete">
                 <h2>Moyens de paiement</h2>
@@ -69,7 +91,7 @@ export async function VueStats({ admin, chemin, valeurs: v, fixes = {}, periode 
               <h2>Commandes menées au bout</h2>
               <Aboutis orders={s.orders} />
             </section>
-            {s.organizers.length > 1 && (
+            {!ensemble && s.organizers.length > 1 && (
               <section className="carte bloc">
                 <h2>Meilleurs organisateurs</h2>
                 <Classement lignes={parNom(s.organizers, (id) => `/admin/organisateurs/${id}`)} />
@@ -116,10 +138,10 @@ export async function VueVentes({ admin, chemin, valeurs: v, fixes = {} }: Vue) 
       ) : (
         <>
           <div className="chiffres">
-            <Chiffre nom="Ventes de billets" valeur={francs(r.totals.ticketsXof)} note={admin && r.totals.feesXof ? `Plus ${francs(r.totals.feesXof)} de frais` : 'Prix des billets'} />
-            <Chiffre nom="Billets" valeur={nombre(r.totals.seats)} note={plural(r.totals.orders, 'commande', 'commandes')} />
-            <Chiffre nom="Commission de 8Tickets" valeur={francs(r.totals.commissionXof)} note="Retenue sur les ventes" />
-            <Chiffre nom={admin ? 'Revient aux organisateurs' : 'Vous revient'} valeur={francs(r.totals.netXof)} note="Ventes moins commission" />
+            <Chiffre icone="ventes" nom="Ventes de billets" valeur={francs(r.totals.ticketsXof)} note={admin && r.totals.feesXof ? `Plus ${francs(r.totals.feesXof)} de frais` : 'Prix des billets'} />
+            <Chiffre icone="valide" nom="Billets" valeur={nombre(r.totals.seats)} note={plural(r.totals.orders, 'commande', 'commandes')} />
+            <Chiffre icone="argent" nom="Commission de 8Tickets" valeur={francs(r.totals.commissionXof)} note="Retenue sur les ventes" />
+            <Chiffre icone="reversements" nom={admin ? 'Revient aux organisateurs' : 'Vous revient'} valeur={francs(r.totals.netXof)} note="Ventes moins commission" />
           </div>
           <section className="carte bloc">
             <div className="tete">
@@ -159,10 +181,10 @@ export async function VueAcheteurs({ admin, chemin, valeurs: v, fixes = {}, acha
       ) : (
         <>
           <div className="chiffres">
-            <Chiffre nom="Acheteurs" valeur={nombre(r.totals.buyers)} note="Un numéro compte une fois" />
-            <Chiffre nom="Revenus plusieurs fois" valeur={nombre(r.totals.loyal)} part={r.totals.buyers ? r.totals.loyal / r.totals.buyers : 0} />
-            <Chiffre nom="Billets par acheteur" valeur={(r.totals.buyers ? r.totals.seats / r.totals.buyers : 0).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} note={plural(r.totals.seats, 'billet', 'billets')} />
-            <Chiffre nom="Dépense par acheteur" valeur={francs(r.totals.buyers ? Math.round(r.totals.ticketsXof / r.totals.buyers) : 0)} note="Prix des billets" />
+            <Chiffre icone="acheteurs" nom="Acheteurs" valeur={nombre(r.totals.buyers)} note="Un numéro compte une fois" />
+            <Chiffre icone="actualiser" nom="Revenus plusieurs fois" valeur={nombre(r.totals.loyal)} part={r.totals.buyers ? r.totals.loyal / r.totals.buyers : 0} />
+            <Chiffre icone="ventes" nom="Billets par acheteur" valeur={(r.totals.buyers ? r.totals.seats / r.totals.buyers : 0).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} note={plural(r.totals.seats, 'billet', 'billets')} />
+            <Chiffre icone="argent" nom="Dépense par acheteur" valeur={francs(r.totals.buyers ? Math.round(r.totals.ticketsXof / r.totals.buyers) : 0)} note="Prix des billets" />
           </div>
           <section className="carte bloc">
             <div className="tete">
@@ -226,10 +248,10 @@ export async function VueEvenements({ admin, chemin, valeurs: v, fixes = {} }: V
       ) : (
         <>
           <div className={`chiffres${argent ? '' : ' deux'}`}>
-            <Chiffre nom="Événements" valeur={nombre(r.totals.events)} note={plural(r.list.filter((e) => e.status === 'published' && !e.past).length, 'en ligne', 'en ligne')} />
-            <Chiffre nom="Places vendues" valeur={nombre(r.totals.sold)} note={`sur ${nombre(r.totals.room)}`} part={r.totals.room ? r.totals.sold / r.totals.room : 0} />
-            {argent && <Chiffre nom="Ventes" valeur={francs(r.totals.revenueXof)} note="Hors frais de service" />}
-            {argent && <Chiffre nom={admin ? 'Commission de 8Tickets' : 'Vous revient'} valeur={francs(admin ? r.totals.commissionXof : r.totals.netXof)} note={admin ? 'Retenue sur les ventes' : 'Ventes moins commission'} />}
+            <Chiffre icone="evenements" nom="Événements" valeur={nombre(r.totals.events)} note={plural(r.list.filter((e) => e.status === 'published' && !e.past).length, 'en ligne', 'en ligne')} />
+            <Chiffre icone="valide" nom="Places vendues" valeur={nombre(r.totals.sold)} note={`sur ${nombre(r.totals.room)}`} part={r.totals.room ? r.totals.sold / r.totals.room : 0} />
+            {argent && <Chiffre icone="ventes" nom="Ventes" valeur={francs(r.totals.revenueXof)} note="Hors frais de service" />}
+            {argent && <Chiffre icone="argent" nom={admin ? 'Commission de 8Tickets' : 'Vous revient'} valeur={francs(admin ? r.totals.commissionXof : r.totals.netXof)} note={admin ? 'Retenue sur les ventes' : 'Ventes moins commission'} />}
           </div>
           <section className="carte bloc">
             <div className="tete">

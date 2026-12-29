@@ -3,36 +3,36 @@ import type { NavLink } from './Sidebar';
 
 /** `qui` : rôles qui voient ce lien, en plus du responsable. */
 type Lien = NavLink & { qui?: Me['access'][] };
-const pour = (me: Me, liens: Lien[]) => liens.filter((l) => me.access === 'owner' || l.qui?.includes(me.access)).map(({ href, text, icon, badge }): NavLink => ({ href, text, icon, badge }));
+const pour = (me: Me, liens: Lien[]) => liens.filter((l) => me.access === 'owner' || l.qui?.includes(me.access)).map(({ href, text, icon, badge, groupe }): NavLink => ({ href, text, icon, badge, groupe }));
 
 export const adminLinks = (me: Me, waiting: number) =>
   pour(me, [
-    { href: '/admin', text: 'Tableau de bord', icon: 'accueil', qui: ['accountant'] },
-    { href: '/admin/evenements', text: 'Événements', icon: 'evenements', badge: me.access === 'accountant' ? 0 : waiting, qui: ['assistant', 'accountant'] },
-    { href: '/admin/salles', text: 'Salles', icon: 'salles' },
-    { href: '/admin/organisateurs', text: 'Organisateurs', icon: 'organisateurs', qui: ['accountant'] },
-    { href: '/admin/ventes', text: 'Ventes', icon: 'ventes', qui: ['accountant'] },
-    { href: '/admin/acheteurs', text: 'Acheteurs', icon: 'acheteurs', qui: ['accountant'] },
-    { href: '/admin/spectateurs', text: 'Spectateurs', icon: 'spectateurs', qui: ['accountant'] },
-    { href: '/admin/app', text: 'App mobile', icon: 'mobile', qui: ['accountant'] },
-    { href: '/admin/avis', text: 'Avis', icon: 'avis' },
-    { href: '/admin/reversements', text: 'Reversements', icon: 'reversements', qui: ['accountant'] },
-    { href: '/admin/remboursements', text: 'Remboursements', icon: 'remboursements', qui: ['accountant'] },
-    { href: '/admin/messages', text: 'Messages', icon: 'messages' },
-    { href: '/admin/paiements', text: 'Moyens de paiement', icon: 'paiements' },
-    { href: '/admin/securite', text: 'Sécurité des billets', icon: 'securite' },
-    { href: '/admin/partenaires', text: 'Partenaires de scan', icon: 'scan' },
-    { href: '/admin/equipe', text: 'Équipe', icon: 'equipe' },
-    { href: '/admin/historique', text: 'Historique', icon: 'historique' },
+    { href: '/admin', text: 'Vue d’ensemble', groupe: 'Pilotage', icon: 'accueil', qui: ['accountant'] },
+    { href: '/admin/evenements', text: 'Événements', groupe: 'Pilotage', icon: 'evenements', badge: me.access === 'accountant' ? 0 : waiting, qui: ['assistant', 'accountant'] },
+    { href: '/admin/salles', text: 'Salles', groupe: 'Pilotage', icon: 'salles' },
+    { href: '/admin/ventes', text: 'Ventes', groupe: 'Finances', icon: 'ventes', qui: ['accountant'] },
+    { href: '/admin/reversements', text: 'Reversements', groupe: 'Finances', icon: 'reversements', qui: ['accountant'] },
+    { href: '/admin/remboursements', text: 'Remboursements', groupe: 'Finances', icon: 'remboursements', qui: ['accountant'] },
+    { href: '/admin/organisateurs', text: 'Organisateurs', groupe: 'Réseau', icon: 'organisateurs', qui: ['accountant'] },
+    { href: '/admin/partenaires', text: 'Partenaires de scan', groupe: 'Réseau', icon: 'scan' },
+    { href: '/admin/acheteurs', text: 'Acheteurs', groupe: 'Public', icon: 'acheteurs', qui: ['accountant'] },
+    { href: '/admin/spectateurs', text: 'Spectateurs', groupe: 'Public', icon: 'spectateurs', qui: ['accountant'] },
+    { href: '/admin/avis', text: 'Avis', groupe: 'Public', icon: 'avis' },
+    { href: '/admin/messages', text: 'Messages', groupe: 'Public', icon: 'messages' },
+    { href: '/admin/app', text: 'App mobile', groupe: 'Public', icon: 'mobile', qui: ['accountant'] },
+    { href: '/admin/paiements', text: 'Moyens de paiement', groupe: 'Réglages', icon: 'paiements' },
+    { href: '/admin/securite', text: 'Sécurité des billets', groupe: 'Réglages', icon: 'securite' },
+    { href: '/admin/equipe', text: 'Équipe', groupe: 'Réglages', icon: 'equipe' },
+    { href: '/admin/historique', text: 'Historique', groupe: 'Réglages', icon: 'historique' },
   ]);
 export const organizerLinks = (me: Me) =>
   pour(me, [
-    { href: '/organisateur', text: 'Tableau de bord', icon: 'accueil', qui: ['accountant'] },
-    { href: '/organisateur/evenements', text: 'Événements', icon: 'evenements', qui: ['assistant', 'accountant'] },
-    { href: '/organisateur/ventes', text: 'Ventes', icon: 'ventes', qui: ['accountant'] },
-    { href: '/organisateur/acheteurs', text: 'Acheteurs', icon: 'acheteurs', qui: ['accountant'] },
-    { href: '/organisateur/avis', text: 'Avis', icon: 'avis', qui: ['assistant'] },
-    { href: '/organisateur/reversements', text: 'Reversements', icon: 'reversements', qui: ['accountant'] },
-    { href: '/organisateur/equipe', text: 'Équipe', icon: 'equipe' },
-    { href: '/organisateur/historique', text: 'Historique', icon: 'historique' },
+    { href: '/organisateur', text: 'Vue d’ensemble', groupe: 'Pilotage', icon: 'accueil', qui: ['accountant'] },
+    { href: '/organisateur/evenements', text: 'Événements', groupe: 'Pilotage', icon: 'evenements', qui: ['assistant', 'accountant'] },
+    { href: '/organisateur/ventes', text: 'Ventes', groupe: 'Finances', icon: 'ventes', qui: ['accountant'] },
+    { href: '/organisateur/reversements', text: 'Reversements', groupe: 'Finances', icon: 'reversements', qui: ['accountant'] },
+    { href: '/organisateur/acheteurs', text: 'Acheteurs', groupe: 'Public', icon: 'acheteurs', qui: ['accountant'] },
+    { href: '/organisateur/avis', text: 'Avis', groupe: 'Public', icon: 'avis', qui: ['assistant'] },
+    { href: '/organisateur/equipe', text: 'Équipe', groupe: 'Réglages', icon: 'equipe' },
+    { href: '/organisateur/historique', text: 'Historique', groupe: 'Réglages', icon: 'historique' },
   ]);

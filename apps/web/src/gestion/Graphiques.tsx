@@ -108,18 +108,20 @@ const ecart = (now: number, before?: number) => {
   const p = Math.round(((now - before) / before) * 100);
   return p === 0 ? 'Comme la période d’avant' : `${p > 0 ? '▲' : '▼'} ${nombre(Math.abs(p))} % sur la période d’avant`;
 };
-export const Cles = ({ stats: s, admin }: { stats: Stats; admin: boolean }) => {
+/** `enPlus` : d'autres cartes, propres à la vue d'ensemble. */
+export const Cles = ({ stats: s, admin, enPlus }: { stats: Stats; admin: boolean; enPlus?: React.ReactNode }) => {
   const { totals: t, previous: p } = s;
   return (
-    <div className="chiffres">
-      <Chiffre nom="Ventes de billets" valeur={francs(t.ticketsXof)} note={ecart(t.ticketsXof, p?.ticketsXof) ?? plural(t.orders, 'commande', 'commandes')} />
-      <Chiffre nom="Billets vendus" valeur={nombre(t.seats)} note={ecart(t.seats, p?.seats) ?? plural(t.buyers, 'acheteur', 'acheteurs')} />
+    <div className={`chiffres${enPlus ? ' six' : ''}`}>
+      <Chiffre icone="ventes" nom="Ventes de billets" valeur={francs(t.ticketsXof)} note={ecart(t.ticketsXof, p?.ticketsXof) ?? plural(t.orders, 'commande', 'commandes')} />
+      <Chiffre icone="valide" nom="Billets vendus" valeur={nombre(t.seats)} note={ecart(t.seats, p?.seats) ?? plural(t.buyers, 'acheteur', 'acheteurs')} />
       {admin ? (
-        <Chiffre nom="Revenus de 8Tickets" valeur={francs(t.commissionXof + t.feesXof)} note={`Commission ${francs(t.commissionXof)}, frais ${francs(t.feesXof)}`} />
+        <Chiffre icone="argent" nom="Revenus de 8Tickets" valeur={francs(t.commissionXof + t.feesXof)} note={`Commission ${francs(t.commissionXof)}, frais ${francs(t.feesXof)}`} />
       ) : (
-        <Chiffre nom="Vous revient" valeur={francs(t.netXof)} note={`Commission retenue : ${francs(t.commissionXof)}`} />
+        <Chiffre icone="argent" nom="Vous revient" valeur={francs(t.netXof)} note={`Commission retenue : ${francs(t.commissionXof)}`} />
       )}
-      <Chiffre nom="Panier moyen" valeur={francs(t.orders ? Math.round(t.ticketsXof / t.orders) : 0)} note={`${plural(t.buyers, 'acheteur', 'acheteurs')}, ${plural(t.orders, 'commande', 'commandes')}`} />
+      <Chiffre icone="acheteurs" nom="Panier moyen" valeur={francs(t.orders ? Math.round(t.ticketsXof / t.orders) : 0)} note={`${plural(t.buyers, 'acheteur', 'acheteurs')}, ${plural(t.orders, 'commande', 'commandes')}`} />
+      {enPlus}
     </div>
   );
 };
@@ -127,14 +129,6 @@ export const Cles = ({ stats: s, admin }: { stats: Stats; admin: boolean }) => {
 /** Courbe des ventes, dans sa carte. */
 export const Courbe = ({ stats: s }: { stats: Stats }) => (
   <section className="carte bloc">
-    <div className="tete">
-      <h2>
-        Ventes {s.step === 'month' ? 'par mois' : 'par jour'}{' '}
-        <small>
-          du {shortDay(s.from)} au {shortDay(s.to)}
-        </small>
-      </h2>
-    </div>
-    <Colonnes serie={s.series} pas={s.step} />
+    <Colonnes serie={s.series} pas={s.step} periode={`du ${shortDay(s.from)} au ${shortDay(s.to)}`} />
   </section>
 );

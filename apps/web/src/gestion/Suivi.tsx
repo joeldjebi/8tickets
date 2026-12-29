@@ -53,7 +53,7 @@ export async function Suivi({ id: brut, admin, recherche }: { id: string; admin:
             <section className="carte bloc">
               <h2>Entrées le jour J</h2>
               <div className="chiffres un">
-                <Chiffre nom="Billets entrés" valeur={`${nombre(s.entered)} sur ${nombre(s.seats)}`} note={s.entered ? plural(s.seats - s.entered, 'billet pas encore présenté', 'billets pas encore présentés') : 'Le contrôle n’a pas commencé'} part={s.seats ? s.entered / s.seats : 0} />
+                <Chiffre icone="porte" nom="Billets entrés" valeur={`${nombre(s.entered)} sur ${nombre(s.seats)}`} note={s.entered ? plural(s.seats - s.entered, 'billet pas encore présenté', 'billets pas encore présentés') : 'Le contrôle n’a pas commencé'} part={s.seats ? s.entered / s.seats : 0} />
               </div>
             </section>
           </VueStats>

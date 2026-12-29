@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { EventRow, ManagedEvent } from '@/lib/api';
-import { francs, nombre, petiteDate, shortDay, STATUS } from './format';
-import { Icon } from './ico';
+import { francs, nombre, petiteDate, plural, shortDay, STATUS } from './format';
+import { Icon, type ICONS } from './ico';
 
 export function Titre({ titre, etat, children, action, retour }: { titre: string; etat?: React.ReactNode; children?: React.ReactNode; action?: React.ReactNode; retour?: [string, string] }) {
   return (
@@ -63,9 +63,12 @@ export const Groupe = ({ titre, note, children }: { titre: string; note: string;
 const Jauge = ({ part }: { part: number }) => <i className="jauge" style={{ '--p': `${part * 100}%` } as React.CSSProperties} />;
 
 /** `part` : de 0 à 1, dessine une jauge sous le chiffre. */
-export const Chiffre = ({ nom, valeur, note, part }: { nom: string; valeur: string; note?: string; part?: number }) => (
+export const Chiffre = ({ nom, valeur, note, part, icone }: { icone?: keyof typeof ICONS; nom: string; valeur: string; note?: string; part?: number }) => (
   <div className="chiffre">
-    <span>{nom}</span>
+    <span>
+      {icone && <Icon name={icone} />}
+      {nom}
+    </span>
     <b>{valeur}</b>
     {note && <small>{note}</small>}
     {part !== undefined && <Jauge part={part} />}
@@ -145,3 +148,44 @@ export function Evenements({ events, base, owner = false }: { events: EventRow[]
     </div>
   );
 }
+
+/** Classement en lignes : le rang, le nom, la quantité, le montant. */
+export const Palmares = ({ lignes, vide = 'Rien sur cette période.' }: { lignes: { id?: string; name: string; seats: number; ticketsXof: number; href?: string }[]; vide?: string }) =>
+  lignes.length ? (
+    <ul className="rangs-carte">
+      {lignes.slice(0, 5).map((l, i) => (
+        <li key={l.id ?? l.name}>
+          <i>{i + 1}</i>
+          <span>
+            {l.href ? <Link href={l.href}>{l.name}</Link> : l.name}
+            <small>{plural(l.seats, 'billet', 'billets')}</small>
+          </span>
+          <b>{francs(l.ticketsXof)}</b>
+        </li>
+      ))}
+    </ul>
+  ) : (
+    <p className="rien">{vide}</p>
+  );
+
+/** Une ligne avec un lien ressort en rouge quand il y a quelque chose à faire. */
+export type ATraiter = { icone: keyof typeof ICONS; nom: string; valeur: number; argent?: boolean; href?: string };
+export const Traiter = ({ lignes }: { lignes: ATraiter[] }) => (
+  <section className="carte bloc">
+    <h2>À traiter</h2>
+    <ul className="rangs-carte">
+      {lignes.map((l) => (
+        <li key={l.nom} className={l.href && l.valeur > 0 ? 'urgent' : undefined}>
+          <Icon name={l.icone} />
+          <span>{l.nom}</span>
+          <b>{l.argent ? francs(l.valeur) : nombre(l.valeur)}</b>
+          {l.href && (
+            <Link className="plus" href={l.href} aria-label={`Voir : ${l.nom}`}>
+              Voir
+            </Link>
+          )}
+        </li>
+      ))}
+    </ul>
+  </section>
+);

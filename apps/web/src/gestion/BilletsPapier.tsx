@@ -43,9 +43,9 @@ export function BilletsPapier({ event: e, base }: { event: ManagedEvent; base: s
           {!!d.batches.length && (
             <div className="volet">
               <div className="chiffres trois">
-                <Chiffre nom="Billets vendus" valeur={`${nombre(somme('sold'))} sur ${nombre(somme('total') - somme('void'))}`} part={somme('total') - somme('void') ? somme('sold') / (somme('total') - somme('void')) : 0} />
-                <Chiffre nom="Ventes sur papier" valeur={francs(argent)} note="Encaissées par vous, sans commission" />
-                <Chiffre nom="Déjà entrés" valeur={nombre(somme('entered'))} />
+                <Chiffre icone="valide" nom="Billets vendus" valeur={`${nombre(somme('sold'))} sur ${nombre(somme('total') - somme('void'))}`} part={somme('total') - somme('void') ? somme('sold') / (somme('total') - somme('void')) : 0} />
+                <Chiffre icone="papier" nom="Ventes sur papier" valeur={francs(argent)} note="Encaissées par vous, sans commission" />
+                <Chiffre icone="porte" nom="Déjà entrés" valeur={nombre(somme('entered'))} />
               </div>
               <ul className="lots">
                 {d.batches.map((b) => (

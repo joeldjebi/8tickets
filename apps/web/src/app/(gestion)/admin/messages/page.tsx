@@ -54,13 +54,13 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
         <div className={`chiffres ${canal === 'push' ? 'trois' : 'deux'}`}>
           {canal === 'push' ? (
             <>
-              <Chiffre nom="Avec un billet à venir" valeur={nombre(r.reach[0])} note="Téléphones qui reçoivent les informations" />
-              <Chiffre nom="Nouveautés activées" valeur={nombre(r.reach[1])} note="Téléphones, avec ou sans achat" />
+              <Chiffre icone="ventes" nom="Avec un billet à venir" valeur={nombre(r.reach[0])} note="Téléphones qui reçoivent les informations" />
+              <Chiffre icone="messages" nom="Nouveautés activées" valeur={nombre(r.reach[1])} note="Téléphones, avec ou sans achat" />
             </>
           ) : (
-            <Chiffre nom="Organisateurs" valeur={nombre(r.reach[0])} note="Comptes avec une adresse e-mail" />
+            <Chiffre icone="organisateurs" nom="Organisateurs" valeur={nombre(r.reach[0])} note="Comptes avec une adresse e-mail" />
           )}
-          <Chiffre nom="Messages programmés" valeur={nombre(r.waiting)} />
+          <Chiffre icone="historique" nom="Messages programmés" valeur={nombre(r.waiting)} />
         </div>
       )}
       <Redaction key={`${canal}${modifie?.id ?? ''}`} canal={canal} sorties={sorties} modifie={modifie} pret={r?.ready ?? true} enCours={!!r?.list.some((m) => m.status === 'sending')} />

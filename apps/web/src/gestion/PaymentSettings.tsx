@@ -122,7 +122,7 @@ export function PaymentSettings({ initial }: { initial: Settings }) {
   return (
     <>
       {alerte}
-      <section id="operateurs">
+      <section className="carte bloc" id="operateurs">
         <div className="tete">
           <h2>
             Ce que voit le client{" "}
@@ -229,7 +229,7 @@ export function PaymentSettings({ initial }: { initial: Settings }) {
         </p>
       </section>
 
-      <section id="prestataires">
+      <section className="carte bloc" id="prestataires">
         <div className="tete">
           <h2>
             Prestataires <small>Les services qui encaissent pour vous</small>

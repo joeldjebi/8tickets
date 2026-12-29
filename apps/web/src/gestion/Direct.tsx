@@ -90,9 +90,9 @@ export function Direct({ chemin, initial }: { chemin: string; initial: Vivant })
           </small>
           <i className="jauge" style={{ '--p': `${part}%` } as React.CSSProperties} />
         </div>
-        <Chiffre nom="Encore attendues" valeur={nombre(v.total - v.entered)} />
-        <Chiffre nom="Rythme" valeur={nombre(v.recent)} note="en 10 minutes" />
-        <Chiffre nom="Refus" valeur={nombre(v.refused)} />
+        <Chiffre icone="historique" nom="Encore attendues" valeur={nombre(v.total - v.entered)} />
+        <Chiffre icone="graphique" nom="Rythme" valeur={nombre(v.recent)} note="en 10 minutes" />
+        <Chiffre icone="fermer" nom="Refus" valeur={nombre(v.refused)} />
       </div>
       <section className="carte bloc">
         <h2>Porte par porte</h2>

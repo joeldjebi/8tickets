@@ -54,10 +54,10 @@ export async function VueSpectateurs({ chemin, valeurs: v }: { chemin: string; v
       ) : (
         <>
           <div className="chiffres">
-            <Chiffre nom="Billets" valeur={nombre(t.tickets)} note="Achetés, offerts ou sur papier" />
-            <Chiffre nom="Entrés" valeur={nombre(t.entered)} part={t.tickets ? t.entered / t.tickets : 0} />
-            <Chiffre nom="Pas venus" valeur={nombre(t.absent)} note="Événement passé, billet jamais scanné" />
-            <Chiffre nom="Billets dans l’app" valeur={nombre(t.app)} part={t.tickets ? t.app / t.tickets : 0} />
+            <Chiffre icone="ventes" nom="Billets" valeur={nombre(t.tickets)} note="Achetés, offerts ou sur papier" />
+            <Chiffre icone="porte" nom="Entrés" valeur={nombre(t.entered)} part={t.tickets ? t.entered / t.tickets : 0} />
+            <Chiffre icone="fermer" nom="Pas venus" valeur={nombre(t.absent)} note="Événement passé, billet jamais scanné" />
+            <Chiffre icone="mobile" nom="Billets dans l’app" valeur={nombre(t.app)} part={t.tickets ? t.app / t.tickets : 0} />
           </div>
           <section className="carte bloc">
             <div className="tete">

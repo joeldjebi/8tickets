@@ -19,10 +19,10 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
       ) : (
         <>
           <div className="chiffres">
-            <Chiffre nom="Installations" valeur={nombre(r.totals.total)} note={r.previous ? `${nombre(r.previous.total)} sur la période d’avant` : 'Depuis le début'} />
-            <Chiffre nom="iPhone" valeur={nombre(r.totals.ios)} part={part(r.totals.ios)} />
-            <Chiffre nom="Android" valeur={nombre(r.totals.android)} part={part(r.totals.android)} />
-            <Chiffre nom="Depuis le début" valeur={nombre(r.all)} note="Toutes périodes" />
+            <Chiffre icone="mobile" nom="Installations" valeur={nombre(r.totals.total)} note={r.previous ? `${nombre(r.previous.total)} sur la période d’avant` : 'Depuis le début'} />
+            <Chiffre icone="mobile" nom="iPhone" valeur={nombre(r.totals.ios)} part={part(r.totals.ios)} />
+            <Chiffre icone="mobile" nom="Android" valeur={nombre(r.totals.android)} part={part(r.totals.android)} />
+            <Chiffre icone="historique" nom="Depuis le début" valeur={nombre(r.all)} note="Toutes périodes" />
           </div>
           <section className="carte bloc">
             <div className="tete">

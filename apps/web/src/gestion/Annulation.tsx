@@ -73,9 +73,9 @@ export function BilanAnnulation({ event: e, bilan: b, admin }: { event: ManagedE
             {admin && total > 0 && <Link href={`/admin/remboursements?evenement=${e.id}`}>Voir les remboursements</Link>}
           </div>
           <div className="chiffres trois">
-            <Chiffre nom="Remboursements faits" valeur={`${nombre(b.refundedCount)} sur ${nombre(total)}`} note={total ? francs(b.refundedXof) : 'Aucun paiement à rendre'} part={total ? b.refundedCount / total : 0} />
-            <Chiffre nom="Reste à rembourser" valeur={francs(b.refundXof)} note={plural(b.refundCount, 'client', 'clients')} />
-            <Chiffre nom="Clients prévenus" valeur={`${nombre(b.toTell - b.notTold)} sur ${nombre(b.toTell)}`} note={b.notTold ? 'Les autres sont à appeler' : 'Par e-mail ou notification'} part={b.toTell ? (b.toTell - b.notTold) / b.toTell : 0} />
+            <Chiffre icone="valide" nom="Remboursements faits" valeur={`${nombre(b.refundedCount)} sur ${nombre(total)}`} note={total ? francs(b.refundedXof) : 'Aucun paiement à rendre'} part={total ? b.refundedCount / total : 0} />
+            <Chiffre icone="remboursements" nom="Reste à rembourser" valeur={francs(b.refundXof)} note={plural(b.refundCount, 'client', 'clients')} />
+            <Chiffre icone="messages" nom="Clients prévenus" valeur={`${nombre(b.toTell - b.notTold)} sur ${nombre(b.toTell)}`} note={b.notTold ? 'Les autres sont à appeler' : 'Par e-mail ou notification'} part={b.toTell ? (b.toTell - b.notTold) / b.toTell : 0} />
           </div>
         </section>
       )}
