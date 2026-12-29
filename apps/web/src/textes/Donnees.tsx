@@ -16,7 +16,10 @@ export function Donnees() {
           <b>Notifications de l’app :</b> l’adresse technique de votre téléphone, liée à vos commandes. Elle sert à vous prévenir quand vos billets sont prêts, quand le QR code apparaît, si la date ou le lieu change, ou pour une information pratique sur vos sorties.
         </li>
         <li>
-          <b>Nouveautés de l’app :</b> seulement si vous acceptez les notifications quand l’app vous le propose, ou si vous activez « Recevoir les nouveautés » dans « Mes billets ». Nous gardons alors l’adresse technique de votre téléphone, même sans achat, pour vous annoncer des sorties. Si ce téléphone a servi à acheter, nous pouvons choisir ces annonces d’après vos achats. Ce réglage est coupé au départ, et vous pouvez le couper à tout moment dans « Mes billets » ; le couper efface cette adresse de la liste.
+          <b>Nouveautés de l’app :</b> seulement si vous répondez oui quand l’app vous le propose, ou si vous activez « Recevoir les nouveautés » dans « Mes billets ». Nous gardons alors l’adresse technique de votre téléphone, même sans achat, pour vous annoncer des sorties. Si ce téléphone a servi à acheter, nous pouvons choisir ces annonces d’après vos achats. Ce réglage est coupé au départ, et vous pouvez le couper à tout moment dans « Mes billets » ; le couper efface cette adresse de la liste.
+        </li>
+        <li>
+          <b>Protection des billets dans l’app :</b> si vous l’activez, c’est votre téléphone qui vérifie votre visage, votre empreinte ou votre code. L’app reçoit seulement oui ou non : rien n’est enregistré ni envoyé.
         </li>
         <li>
           <b>Installations de l’app :</b> le nombre de premières ouvertures par jour, sur iPhone et sur Android. C’est un simple compte : rien n’y permet de vous reconnaître.

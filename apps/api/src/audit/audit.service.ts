@@ -17,6 +17,11 @@ import {
   venues,
 } from '../db/schema.js';
 import { describe, type Rules } from '../instalments/rules.js';
+import type { UpdateRules } from '../installs/releases.rules.js';
+import {
+  type AnnounceRules,
+  describe as describeAnnounce,
+} from '../messages/announce.rules.js';
 import { METHODS } from '../payments/provider.js';
 
 export type Topic =
@@ -29,6 +34,7 @@ export type Topic =
   | 'equipe'
   | 'salle'
   | 'message'
+  | 'app'
   | 'compte';
 
 type Snapshot = Map<string, string | null>;
@@ -257,7 +263,14 @@ export class AuditService {
         values.set('Réductions', enabled ? 'Autorisées' : 'Interdites');
       else if (key === 'email_required')
         values.set('E-mail du client', enabled ? 'Obligatoire' : 'Facultatif');
-      else if (key === 'instalments' && data)
+      else if (key === 'new_events' && data)
+        for (const [what, v] of describeAnnounce(data as AnnounceRules))
+          values.set(what, v);
+      else if (key === 'app_updates' && data) {
+        const d = data as UpdateRules;
+        values.set('Mise à jour mineure', `toutes les ${d.minorHours} h`);
+        values.set('Mise à jour moyenne', `toutes les ${d.mediumHours} h`);
+      } else if (key === 'instalments' && data)
         for (const [what, v] of describe(data as Rules)) values.set(what, v);
       else if (key === 'ticket_security') {
         values.set('Billets', enabled ? 'Renforcés' : 'Classiques');

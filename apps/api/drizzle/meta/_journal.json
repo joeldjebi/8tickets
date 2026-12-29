@@ -197,6 +197,13 @@
       "when": 1798557030885,
       "tag": "0027_historique_partenaires",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798562872101,
+      "tag": "0028_versions_et_annonces",
+      "breakpoints": true
     }
   ]
 }

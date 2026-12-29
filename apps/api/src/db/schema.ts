@@ -238,6 +238,10 @@ export const events = pgTable(
     revealHours: integer('reveal_hours'),
     /** Dernier changement de `secured` ou du réglage général : les clients en sont prévenus un peu après. */
     protectionAt: timestamp('protection_at', { withTimezone: true }),
+    /** Validé, en attente d'être annoncé aux téléphones qui veulent les nouveautés. */
+    announceAt: timestamp('announce_at', { withTimezone: true }),
+    /** Annoncé : une remise en ligne ne prévient pas une deuxième fois. */
+    announcedAt: timestamp('announced_at', { withTimezone: true }),
     submittedAt: timestamp('submitted_at', { withTimezone: true }),
     publishedAt: timestamp('published_at', { withTimezone: true }),
     reviewedBy: uuid('reviewed_by').references(() => users.id, {
@@ -513,6 +517,33 @@ export const appInstalls = pgTable(
   (t) => [primaryKey({ columns: [t.day, t.platform] })],
 );
 
+/** Versions de l'app annoncées par le super admin, une par type de téléphone. */
+export const appReleases = pgTable(
+  'app_releases',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    platform: text().$type<'ios' | 'android'>().notNull(),
+    /** « 1.0.1 », comme dans le magasin. */
+    version: text().notNull(),
+    /** `major` : l'app demande la mise à jour avant de continuer. */
+    level: text().$type<'minor' | 'medium' | 'major'>().notNull(),
+    notes: text().notNull(),
+    /** Pour les téléphones en anglais ; vide, le français s'affiche. */
+    notesEn: text('notes_en'),
+    /** Faux : plus aucun téléphone n'en entend parler. */
+    active: boolean().notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('app_releases_version_idx').on(t.platform, t.version),
+    check('app_releases_platform', sql`${t.platform} in ('ios', 'android')`),
+    check(
+      'app_releases_level',
+      sql`${t.level} in ('minor', 'medium', 'major')`,
+    ),
+  ],
+);
+
 /** À qui part un message : tous, les acheteurs d'un événement, ou une liste choisie. */
 export type Audience =
   | { to: 'all' }
@@ -535,6 +566,8 @@ export const messages = pgTable(
       onDelete: 'set null',
     }),
     audience: jsonb().$type<Audience>().notNull(),
+    /** Écrit par le site lui-même, pour annoncer de nouveaux événements. */
+    auto: boolean().notNull().default(false),
     sendAt: timestamp('send_at', { withTimezone: true }).notNull(),
     status: text()
       .$type<'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled'>()

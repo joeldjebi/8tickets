@@ -162,6 +162,13 @@ export class MoveDto {
   place?: PlaceDto;
 }
 
+export class PublishDto {
+  /** Prévenir les téléphones qui veulent les nouveautés : oui, sauf refus. */
+  @IsOptional()
+  @IsBoolean()
+  notify?: boolean;
+}
+
 export class SalesDto {
   @IsBoolean()
   open: boolean;

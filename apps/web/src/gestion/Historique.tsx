@@ -18,6 +18,7 @@ const SUJETS: [string, string][] = [
 const SUITE: [string, string][] = [
   ['salle', 'Salles'],
   ['message', 'Messages'],
+  ['app', 'App mobile'],
 ];
 
 /** Qui a fait quoi, du plus récent au plus ancien, avec la valeur d'avant et celle d'après. */

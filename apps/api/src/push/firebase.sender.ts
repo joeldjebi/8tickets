@@ -19,6 +19,8 @@ export interface Push {
   event?: string | null;
   /** Catégorie sur Android : chacune se coupe à part dans les réglages du téléphone. */
   channel?: 'billets' | 'nouveautes';
+  /** Adresse d'une image, montrée par Android. L'iPhone n'affiche que le texte. */
+  image?: string;
   /** Le même message reçu deux fois se remplace au lieu de s'empiler. */
   tag?: string;
 }
@@ -52,7 +54,7 @@ export class FirebaseSender {
 
   async send(
     token: string,
-    { title, body, ticket, event, channel = 'billets', tag }: Push,
+    { title, body, ticket, event, channel = 'billets', image, tag }: Push,
   ): Promise<Sent> {
     try {
       const res = await fetch(
@@ -75,7 +77,11 @@ export class FirebaseSender {
               },
               android: {
                 priority: 'HIGH',
-                notification: { channel_id: channel, ...(tag && { tag }) },
+                notification: {
+                  channel_id: channel,
+                  ...(image && { image }),
+                  ...(tag && { tag }),
+                },
               },
               apns: {
                 ...(tag && { headers: { 'apns-collapse-id': tag } }),

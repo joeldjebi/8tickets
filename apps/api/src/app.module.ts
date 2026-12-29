@@ -1,4 +1,9 @@
 import { InstallsController } from './installs/installs.controller.js';
+import {
+  ReleasesController,
+  UpdateController,
+} from './installs/releases.controllers.js';
+import { ReleasesService } from './installs/releases.service.js';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
@@ -63,6 +68,8 @@ import {
   MessagesController,
   NewsController,
 } from './messages/messages.controllers.js';
+import { AnnounceController } from './messages/announce.controller.js';
+import { AnnounceService } from './messages/announce.service.js';
 import { MessagesService } from './messages/messages.service.js';
 import { LiveController, AdminLiveController } from './live/live.controller.js';
 import { LiveService } from './live/live.service.js';
@@ -162,6 +169,9 @@ import { WaitlistService } from './sell/waitlist.service.js';
     PushController,
     NewsController,
     InstallsController,
+    ReleasesController,
+    UpdateController,
+    AnnounceController,
     MessagesController,
     PayoutsAdminController,
     PayoutsOrganizerController,
@@ -196,7 +206,9 @@ import { WaitlistService } from './sell/waitlist.service.js';
     CancelledMail,
     PayoutsService,
     TeamService,
+    AnnounceService,
     MessagesService,
+    ReleasesService,
     LiveService,
     ReviewMail,
     ReviewsService,

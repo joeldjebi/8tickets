@@ -3209,8 +3209,206 @@ test('messages du super admin : programmés, envoyés une seule fois, à qui il 
   expect(lot.join()).not.toMatch(/chef@|adjoint@/);
 });
 
+test('nouvel événement validé : une annonce à qui l’a voulu, groupée, jamais deux fois', async () => {
+  const { MessagesService } =
+    await import('../src/messages/messages.service.js');
+  const { nextAt, DEFAULT_ANNOUNCE } =
+    await import('../src/messages/announce.rules.js');
+  const { messages, newsDevices, pushDevices } = schema;
+  await db.delete(pushDevices);
+  await db.delete(newsDevices);
+  await db.delete(messages);
+  await db.update(events).set({ announceAt: null });
+
+  // L'heure : quinze minutes d'attente, jamais la nuit, une annonce par jour.
+  const d = (s: string) => new Date(`2027-01-${s}:00Z`);
+  const quand = (since: string, sent: number, now: string) =>
+    nextAt(DEFAULT_ANNOUNCE, d(since), sent, d(now)).toISOString().slice(8, 16);
+  expect(quand('10T14:00', 0, '10T14:01')).toBe('10T14:15');
+  expect(quand('10T14:00', 0, '10T14:30')).toBe('10T14:30');
+  expect(quand('10T19:50', 0, '10T19:51')).toBe('11T09:00');
+  expect(quand('10T03:00', 0, '10T03:01')).toBe('10T09:00');
+  expect(quand('10T14:00', 1, '10T14:30')).toBe('11T09:00');
+  expect(quand('09T14:00', 0, '10T09:00')).toBe('10T09:00');
+
+  const [a, b, c, seul] = [
+    await show([0]),
+    await show([0]),
+    await show([0]),
+    await show([0]),
+  ];
+  const cookie = await cookieDe(a.orgId, 'annonces@x.test');
+  await db
+    .update(users)
+    .set({ role: 'super_admin' })
+    .where(eq(users.email, 'annonces@x.test'));
+  const call = (
+    method: 'get' | 'post' | 'put' | 'delete',
+    path: string,
+    body?: object,
+  ) =>
+    request(app.getHttpServer())
+      [method](`/api/admin${path}`)
+      .set('Origin', ORIGIN)
+      .set('Cookie', cookie)
+      .send(body);
+  const valider = async (id: string, body?: object) => {
+    await db
+      .update(events)
+      .set({ status: 'submitted' })
+      .where(eq(events.id, id));
+    await call('post', `/events/${id}/publish`, body).expect(200);
+  };
+  const rules = {
+    enabled: true,
+    fromHour: 0,
+    toHour: 24,
+    waitMinutes: 60,
+    perDay: 2,
+  };
+  await call('put', '/announcements/rules', { ...rules, toHour: 0 }).expect(
+    400,
+  );
+  await call('put', '/announcements/rules', {
+    ...rules,
+    fromHour: 20,
+    toHour: 9,
+  }).expect(400);
+  await call('put', '/announcements/rules', rules).expect(200);
+  const tel = 'telephone-annonce-0123456789';
+  await post('/news', { token: tel, platform: 'android' }).expect(200);
+
+  // Trois validés : l'un sans prévenir, l'autre retiré de la liste.
+  await valider(a.id);
+  await valider(b.id);
+  await valider(c.id, { notify: false });
+  const run = () => app.get(MessagesService).run();
+  await run();
+  expect(await db.$count(messages)).toBe(0);
+  let vue = (await call('get', '/announcements').expect(200)).body;
+  expect(vue.waiting.map((e: any) => e.id)).toEqual([a.id, b.id]);
+  expect(vue.next).toBeTruthy();
+
+  const recus = () => firebase.sent.filter((m) => m.token === tel);
+  await call('put', '/announcements/rules', {
+    ...rules,
+    waitMinutes: 0,
+  }).expect(200);
+  await Promise.all([run(), run()]);
+  await run();
+  expect(recus().map((m) => m.notification)).toEqual([
+    { title: '2 nouveaux événements', body: `${a.slug} · ${b.slug}` },
+  ]);
+  // Remis en ligne : déjà annoncé, plus rien ne part.
+  await valider(a.id);
+  await run();
+  expect(recus()).toHaveLength(1);
+
+  // Un seul : il s'ouvre au toucher, avec son affiche sur Android.
+  await valider(seul.id);
+  await run();
+  expect(recus()[1]).toMatchObject({
+    notification: { title: `Nouveau : ${seul.slug}` },
+    data: { sortie: seul.slug, canal: 'nouveautes' },
+    android: { notification: { image: `${ORIGIN}/api/covers/x.webp` } },
+  });
+  // Deux par jour, pas plus ; un retrait vide la file, et couper aussi.
+  await valider(c.id);
+  await run();
+  expect(recus()).toHaveLength(2);
+  await call('delete', `/announcements/${c.id}`).expect(200);
+  await call('delete', `/announcements/${c.id}`).expect(409);
+  await valider(c.id);
+  await call('put', '/announcements/rules', {
+    ...rules,
+    enabled: false,
+  }).expect(200);
+  vue = (await call('put', '/announcements/rules', rules).expect(200)).body;
+  expect(vue.waiting).toEqual([]);
+  // Le client et l'organisateur n'ont rien à savoir de cette file.
+  const pub = (await api().get(`/api/events/${c.slug}`).expect(200)).body;
+  expect(JSON.stringify(pub)).not.toContain('announce');
+  await db.delete(newsDevices);
+});
+
+test('versions de l’app : le niveau le plus fort des versions manquées l’emporte', async () => {
+  const e = await show([0]);
+  const awa = await cookieDe(e.orgId, 'versions@x.test');
+  const go = (
+    method: 'get' | 'post' | 'put',
+    path: string,
+    body?: object,
+    cookie = awa,
+  ) =>
+    request(app.getHttpServer())
+      [method](`/api/admin/app${path}`)
+      .set('Origin', ORIGIN)
+      .set('Cookie', cookie)
+      .send(body);
+  await go('get', '/releases').expect(403);
+  await db
+    .update(users)
+    .set({ role: 'super_admin' })
+    .where(eq(users.email, 'versions@x.test'));
+  const voir = async (version: string, platform = 'ios') =>
+    (
+      await api()
+        .get(`/api/app/update?platform=${platform}&version=${version}`)
+        .expect(200)
+    ).body.update;
+  await api().get('/api/app/update?platform=ios&version=abc').expect(400);
+  expect(await voir('1.0.0')).toBeNull();
+
+  const v = {
+    platform: 'ios',
+    version: '1.0.9',
+    level: 'major',
+    notes: 'Paiement corrigé.',
+    inStore: true,
+  };
+  await go('post', '/releases', { ...v, version: '1.0' }).expect(400);
+  await go('post', '/releases', { ...v, inStore: false }).expect(400);
+  const { id } = (await go('post', '/releases', v).expect(201)).body;
+  await go('post', '/releases', v).expect(409);
+  await go('post', '/releases', {
+    ...v,
+    version: '1.0.10',
+    level: 'minor',
+    notes: 'Petites corrections.',
+    notesEn: 'Small fixes.',
+  }).expect(201);
+  expect(await voir('1.0.8')).toMatchObject({
+    version: '1.0.10',
+    level: 'major',
+    everyHours: 0,
+    notes: 'Petites corrections.',
+    notesEn: 'Small fixes.',
+  });
+  expect(await voir('1.0.9')).toMatchObject({ level: 'minor', everyHours: 48 });
+  expect(await voir('1.0.10')).toBeNull();
+  expect(await voir('1.0.8', 'android')).toBeNull();
+
+  // Rétrogradée, puis arrêtée.
+  const edit = { level: 'medium', notes: 'Paiement corrigé.', active: true };
+  await go('put', `/releases/${id}`, edit).expect(200);
+  expect(await voir('1.0.8')).toMatchObject({
+    level: 'medium',
+    everyHours: 24,
+  });
+  await go('put', '/rules', { minorHours: 72, mediumHours: 12 }).expect(200);
+  expect((await voir('1.0.8')).everyHours).toBe(12);
+  await go('put', `/releases/${id}`, { ...edit, active: false }).expect(200);
+  expect(await voir('1.0.8')).toMatchObject({ level: 'minor', everyHours: 72 });
+  await go('put', '/rules', { minorHours: 0, mediumHours: 12 }).expect(400);
+});
+
 /** Un compte pour la structure de l'événement, et ses requêtes. */
 async function compte(orgId: string, email: string) {
+  const cookie = await cookieDe(orgId, email);
+  return (path: string, body: object = {}) =>
+    post(path, body).set('Cookie', cookie);
+}
+async function cookieDe(orgId: string, email: string): Promise<string> {
   await db.insert(users).values({
     email,
     name: 'O',
@@ -3221,9 +3419,7 @@ async function compte(orgId: string, email: string) {
     email,
     password: 'mot-de-passe-test',
   }).expect(200);
-  const cookie = res.headers['set-cookie'][0].split(';')[0];
-  return (path: string, body: object = {}) =>
-    post(path, body).set('Cookie', cookie);
+  return res.headers['set-cookie'][0].split(';')[0];
 }
 
 test('un bloc, plusieurs catégories : chaque rang a son prix', async () => {

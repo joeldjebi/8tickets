@@ -8,6 +8,7 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { MailError, Mailer } from '@nestjs/mail';
 import { and, eq, inArray, lte, type SQL, sql } from 'drizzle-orm';
 import { DB, type Database, type Tx } from '../db/db.module.js';
@@ -22,6 +23,7 @@ import {
 } from '../db/schema.js';
 import { OrganizerMail } from '../mail/mails.js';
 import { FirebaseSender } from '../push/firebase.sender.js';
+import { AnnounceService } from './announce.service.js';
 import type { MessageDto, MessageQuery } from './messages.dto.js';
 
 type Message = typeof messages.$inferSelect;
@@ -57,6 +59,7 @@ export class MessagesService
   implements OnApplicationBootstrap, OnApplicationShutdown
 {
   private readonly log = new Logger('Messages');
+  private readonly site: string;
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
   private again = false;
@@ -66,7 +69,11 @@ export class MessagesService
     @Inject(DB) private readonly db: Database,
     private readonly firebase: FirebaseSender,
     private readonly mailer: Mailer,
-  ) {}
+    private readonly announce: AnnounceService,
+    config: ConfigService,
+  ) {
+    this.site = config.getOrThrow<string>('WEB_ORIGIN');
+  }
 
   onApplicationBootstrap() {
     this.timer = setInterval(() => void this.run(), 30_000);
@@ -374,6 +381,7 @@ export class MessagesService
         kind: m.kind,
         title: m.title,
         body: m.body,
+        auto: m.auto,
         open: m.openEventId && {
           id: m.openEventId,
           title: title(m.openEventId),
@@ -433,6 +441,8 @@ export class MessagesService
   }
 
   private async sweep() {
+    // Une annonce en panne ne retient pas les autres messages.
+    await this.announce.sweep().catch((e) => this.log.error(String(e)));
     // Le premier à changer l'état a le message ; un autre passage ne le voit plus.
     const now = new Date();
     const due = await this.db
@@ -499,7 +509,7 @@ export class MessagesService
   private async deliver(m: Message) {
     const [open] = m.openEventId
       ? await this.db
-          .select({ slug: events.slug })
+          .select({ slug: events.slug, cover: events.coverFile })
           .from(events)
           .where(
             and(eq(events.id, m.openEventId), eq(events.status, 'published')),
@@ -519,9 +529,7 @@ export class MessagesService
     while (!this.stopped) {
       const batch = await this.take(m);
       if (!batch.length) break;
-      await Promise.all(
-        batch.map((t) => this.sendTo(m, t, open?.slug ?? null)),
-      );
+      await Promise.all(batch.map((t) => this.sendTo(m, t, open)));
     }
     const [c] = await this.tally([m.id]);
     if (c && !c.left)
@@ -568,13 +576,23 @@ export class MessagesService
       .returning();
   }
 
-  private async sendTo(m: Message, t: Target, event: string | null) {
+  private async sendTo(
+    m: Message,
+    t: Target,
+    open?: { slug: string; cover: string | null },
+  ) {
     const sent =
       m.channel === 'push'
         ? await this.firebase.send(t.target, {
             title: m.title,
             body: m.body,
-            event,
+            event: open?.slug,
+            // Un dessin SVG n'est pas une image pour Android.
+            ...(m.kind === 'news' &&
+              open?.cover &&
+              !open.cover.endsWith('.svg') && {
+                image: `${this.site}/api/covers/${encodeURIComponent(open.cover)}`,
+              }),
             channel: m.kind === 'news' ? 'nouveautes' : 'billets',
             tag: m.id,
           })

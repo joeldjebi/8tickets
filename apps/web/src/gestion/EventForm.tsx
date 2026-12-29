@@ -52,6 +52,7 @@ export function EventForm({ event, halls, base, direct = false }: { event?: Mana
   const [lieu, setLieu] = useState({ name: event?.venueName ?? '', commune: event?.commune ?? '' });
   const [hallId, setHallId] = useState(event ? (event.venueId ?? AUTRE) : '');
   const hall = halls.find((h) => h.id === hallId);
+  const [prevenir, setPrevenir] = useState(true);
   const [zones, setZones] = useState<Zones>(() => (hall ? fit(hall.plan, event?.zones) : {}));
   const [brush, setBrush] = useState(0);
   const [byRow, setByRow] = useState(false);
@@ -238,7 +239,7 @@ export function EventForm({ event, halls, base, direct = false }: { event?: Mana
     setBusy(true);
     try {
       await enregistrer();
-      if (submit) await send(`/organizer/events/${id.current}/submit`);
+      if (submit) await send(`/organizer/events/${id.current}/submit`, 'POST', direct ? { notify: prevenir } : undefined);
       router.push(submit ? `${base}/${id.current}` : base);
       router.refresh();
     } catch (err) {
@@ -595,6 +596,12 @@ export function EventForm({ event, halls, base, direct = false }: { event?: Mana
           {error}
         </p>
         {etape === VERIFIER && direct && provisoire && <p className="avis">Le plan de cette salle n’est pas encore vérifié : l’événement ne peut pas être publié.</p>}
+        {etape === VERIFIER && direct && !event?.announcedAt && (
+          <label className="bascule">
+            <input type="checkbox" role="switch" checked={prevenir} disabled={busy} onChange={(e) => setPrevenir(e.target.checked)} />
+            <span>Annoncer dans l’app</span>
+          </label>
+        )}
         <div className="gestes">
           {etape > 1 && (
             <button type="button" className="btn cl" disabled={busy} onClick={() => void aller(etape - 1)}>

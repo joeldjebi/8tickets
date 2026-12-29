@@ -119,6 +119,8 @@ export interface ManagedEvent extends Omit<PublicEvent, 'coverFile' | 'ticketTyp
   rejectionReason: string | null;
   cancelReason: string | null;
   cancelledAt: string | null;
+  /** Annoncé aux téléphones qui veulent les nouveautés : cela n'arrive qu'une fois. */
+  announcedAt: string | null;
   /** Places vendues et montant, hors frais de service. */
   sold?: number;
   revenueXof?: number;

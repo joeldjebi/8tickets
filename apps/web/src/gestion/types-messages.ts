@@ -7,6 +7,8 @@ export interface Message {
   kind: 'info' | 'news';
   title: string;
   body: string;
+  /** Écrit par le site : un nouvel événement. */
+  auto: boolean;
   open: { id: string; title: string } | null;
   to: Cible;
   event: { id: string; title: string } | null;

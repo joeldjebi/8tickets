@@ -1,9 +1,11 @@
 import Link from 'next/link';
+import { AnnoncesAuto } from '@/gestion/AnnoncesAuto';
 import { lire, versApi, type Recherche, type Valeurs } from '@/gestion/filtre';
 import { Filtres } from '@/gestion/Filtres';
 import { hour, nombre, petiteDate, plural } from '@/gestion/format';
 import { Annuler, Redaction } from '@/gestion/Messages';
 import { Pages } from '@/gestion/Tableaux';
+import type { Annonces } from '@/gestion/types-app';
 import type { Canal, Message, MessageList } from '@/gestion/types-messages';
 import { Chiffre, Titre } from '@/gestion/ui';
 import { Onglets } from '@/gestion/Vues';
@@ -29,6 +31,28 @@ const Etat = ({ m }: { m: Message }) => <span className={`etat ${ETATS[m.status]
 export default async function Page({ searchParams }: { searchParams: Recherche }) {
   await requireRole('super_admin');
   const [v, params] = await Promise.all([lire(searchParams), searchParams]);
+  const onglets = (actif: string) => (
+    <Onglets
+      chemin={CHEMIN}
+      actif={actif}
+      liste={[
+        ['push', 'Utilisateurs (app)'],
+        ['mail', 'Organisateurs (e-mail)'],
+        ['evenements', 'Nouveaux événements'],
+      ]}
+    />
+  );
+  if (v.onglet === 'evenements') {
+    const annonces = await asUser<Annonces>('/admin/announcements');
+    return (
+      <>
+        <Titre titre="Messages">Prévenez les utilisateurs de l’app à chaque nouvel événement, sans rien écrire.</Titre>
+        {onglets('evenements')}
+        {annonces && !annonces.ready && <p className="avis">Les notifications ne sont pas activées sur ce serveur : rien ne partira.</p>}
+        {annonces && <AnnoncesAuto key={JSON.stringify(annonces.rules)} {...annonces} />}
+      </>
+    );
+  }
   const canal: Canal = v.onglet === 'mail' ? 'mail' : 'push';
   const filtres: Valeurs = { q: v.q, vue: v.vue, page: v.page };
   const api = versApi(CHEMIN, filtres);
@@ -42,14 +66,7 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
   return (
     <>
       <Titre titre="Messages">Écrivez aux personnes qui ont l’app, ou aux organisateurs par e-mail.</Titre>
-      <Onglets
-        chemin={CHEMIN}
-        actif={canal}
-        liste={[
-          ['push', 'Utilisateurs (app)'],
-          ['mail', 'Organisateurs (e-mail)'],
-        ]}
-      />
+      {onglets(canal)}
       {r && (
         <div className={`chiffres ${canal === 'push' ? 'trois' : 'deux'}`}>
           {canal === 'push' ? (
@@ -111,7 +128,7 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
                         </td>
                         <td className="opt">
                           {vers(m)}
-                          {canal === 'push' && <small>{m.kind === 'news' ? 'Nouveautés' : 'Information'}</small>}
+                          {canal === 'push' && <small>{m.auto ? 'Annonce automatique' : m.kind === 'news' ? 'Nouveautés' : 'Information'}</small>}
                         </td>
                         <td className="opt date">
                           {petiteDate(m.sendAt)}

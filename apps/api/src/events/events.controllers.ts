@@ -30,6 +30,7 @@ import {
   MoveDto,
   PaperDto,
   PortesDto,
+  PublishDto,
   RejectDto,
   SalesDto,
 } from './events.dto.js';
@@ -138,12 +139,16 @@ export class OrganizerController {
 
   @HttpCode(200)
   @Post(':id/submit')
-  submit(@User() user: CurrentUser, @Param('id', ParseUUIDPipe) id: string) {
+  submit(
+    @User() user: CurrentUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PublishDto,
+  ) {
     // Le super admin n'a personne à attendre : son événement passe en ligne.
     const mine = user.organizationId!;
     return user.role === 'super_admin'
       ? this.audit.event(user, id, 'evenement', 'Mis en ligne', () =>
-          this.events.publishMine(mine, id, user.id),
+          this.events.publishMine(mine, id, user.id, dto?.notify),
         )
       : this.audit.event(user, id, 'evenement', 'Envoyé pour validation', () =>
           this.events.submit(mine, id),
@@ -233,9 +238,13 @@ export class AdminController {
 
   @HttpCode(200)
   @Post(':id/publish')
-  publish(@User() user: CurrentUser, @Param('id', ParseUUIDPipe) id: string) {
+  publish(
+    @User() user: CurrentUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: PublishDto,
+  ) {
     return this.audit.event(user, id, 'evenement', 'Publié', () =>
-      this.events.publish(id, user.id),
+      this.events.publish(id, user.id, dto?.notify),
     );
   }
 

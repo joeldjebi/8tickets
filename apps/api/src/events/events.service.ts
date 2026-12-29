@@ -53,6 +53,7 @@ import {
 import { CoversService } from './covers.service.js';
 import type { EventDto, MoveDto, SalesDto } from './events.dto.js';
 import { saleOf } from './sale.js';
+import { announceAt } from '../messages/announce.rules.js';
 import { closeAll, moveAll } from '../instalments/plans.js';
 import { daysUntil, deadlineOf, defaultRules } from '../instalments/rules.js';
 import { defaultPromos } from '../sell/promos.js';
@@ -227,7 +228,12 @@ export class EventsService {
   }
 
   /** Mise en ligne directe d'un événement du super admin. */
-  async publishMine(organizationId: string, id: string, userId: string) {
+  async publishMine(
+    organizationId: string,
+    id: string,
+    userId: string,
+    notify = true,
+  ) {
     const event = await this.getMine(organizationId, id);
     checkReady(event);
     checkHall(event);
@@ -238,6 +244,7 @@ export class EventsService {
       publishedAt: now,
       reviewedBy: userId,
       rejectionReason: null,
+      announceAt: await announceAt(this.db, event, notify),
     });
     return this.getMine(organizationId, id);
   }
@@ -300,7 +307,8 @@ export class EventsService {
     };
   }
 
-  async publish(id: string, adminId: string) {
+  /** `notify` : prévenir les téléphones qui veulent les nouveautés. */
+  async publish(id: string, adminId: string, notify = true) {
     const [event] = await this.find(eq(events.id, id));
     if (!event) throw new NotFoundException('Événement introuvable.');
     checkReady(event);
@@ -309,6 +317,7 @@ export class EventsService {
       status: 'published',
       publishedAt: new Date(),
       reviewedBy: adminId,
+      announceAt: await announceAt(this.db, event, notify),
     });
     return { ok: true };
   }

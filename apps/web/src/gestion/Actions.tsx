@@ -8,6 +8,7 @@ import { reason, send } from './client';
 /** `retrait` : seulement le bouton qui retire du site un événement en ligne, sur sa propre page. */
 export function Actions({ event: e, owner, lecture, retrait = false, children }: { event: ManagedEvent; owner: boolean; lecture?: boolean; retrait?: boolean; children?: React.ReactNode }) {
   const router = useRouter();
+  const [prevenir, setPrevenir] = useState(true);
   const [refusing, setRefusing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -54,7 +55,7 @@ export function Actions({ event: e, owner, lecture, retrait = false, children }:
       ) : (
         <div className="gestes">
           {valide && e.status === 'submitted' && (
-            <button className="btn or" disabled={busy} onClick={() => act(`/admin/events/${e.id}/publish`)}>
+            <button className="btn or" disabled={busy} onClick={() => act(`/admin/events/${e.id}/publish`, { notify: prevenir })}>
               Publier
             </button>
           )}
@@ -75,6 +76,12 @@ export function Actions({ event: e, owner, lecture, retrait = false, children }:
           )}
           {children}
         </div>
+      )}
+      {valide && !retrait && !refusing && e.status === 'submitted' && !e.announcedAt && (
+        <label className="bascule">
+          <input type="checkbox" role="switch" checked={prevenir} disabled={busy} onChange={(ev) => setPrevenir(ev.target.checked)} />
+          <span>Annoncer dans l’app</span>
+        </label>
       )}
       <p className="erreur" role="alert">
         {error}
