@@ -144,6 +144,7 @@ export function Invites({ event: e }: { event: ManagedEvent }) {
       {!!data?.length && (
         <div className="volet">
           <h3>Déjà invités</h3>
+          {data.some((g) => g.name.includes('•')) && <p className="aide">Pour protéger vos invités, leur nom et leur e-mail sont en partie cachés après l’envoi.</p>}
           <div className="tableau">
             <table>
               <thead>

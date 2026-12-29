@@ -1,21 +1,25 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { Commission } from '@/gestion/Commission';
 import { lire, type Recherche } from '@/gestion/filtre';
 import { francs, nombre, petiteDate, plural, ROLES, shortDay } from '@/gestion/format';
-import { Chiffre, Titre } from '@/gestion/ui';
+import { taux } from '@/gestion/Tableaux';
+import { Chiffre, Groupe, Titre } from '@/gestion/ui';
 import { Onglets, VueAcheteurs, VueEvenements, VueStats, VueVentes } from '@/gestion/Vues';
 import { asUser, requireRole, type OrganizerDetail } from '@/lib/api';
 
-const ONGLETS = ['resume', 'evenements', 'ventes', 'acheteurs', 'infos'];
+const ONGLETS = ['resume', 'evenements', 'ventes', 'acheteurs', 'commission', 'infos'];
 
 /** Tout sur un organisateur : ses chiffres, ses événements, ses ventes, ses acheteurs et ses comptes. */
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Recherche }) {
-  await requireRole('super_admin', 'accountant');
+  const me = await requireRole('super_admin', 'accountant');
   const { id } = await params;
   const [g, v] = await Promise.all([asUser<OrganizerDetail>(`/admin/reports/organizers/${encodeURIComponent(id)}`), lire(searchParams)]);
   if (!g) notFound();
   const chemin = `/admin/organisateurs/${id}`;
-  const onglet = ONGLETS.includes(v.onglet) ? v.onglet : 'resume';
+  const sa = me.role === 'super_admin';
+  const onglet = ONGLETS.includes(v.onglet) && (v.onglet !== 'commission' || sa) ? v.onglet : 'resume';
+  const general = onglet === 'commission' ? (await asUser<{ percent: number }>('/admin/commission'))?.percent : undefined;
   const vue = { admin: true, chemin, valeurs: { ...v, onglet }, fixes: { organisateur: id } };
   const etats = [
     ['en ligne', g.online],
@@ -49,6 +53,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           ['evenements', 'Événements', g.events],
           ['ventes', 'Ventes', g.orders],
           ['acheteurs', 'Acheteurs'],
+          ...(sa ? ([['commission', 'Commission']] as [string, string][]) : []),
           ['infos', 'Informations'],
         ]}
       />
@@ -72,6 +77,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               <dd>
                 <Link href={`/admin/reversements?organisateur=${id}`}>{francs(g.netXof)}</Link>
               </dd>
+              <dt>Commission de 8Tickets</dt>
+              <dd>
+                {taux(g.commissionBp)} <small>{g.ownBp === null ? 'taux par défaut' : 'taux propre'}</small>
+              </dd>
               <dt>Première vente</dt>
               <dd>{g.firstSaleAt ? petiteDate(g.firstSaleAt) : 'Pas encore'}</dd>
               <dt>Dernière vente</dt>
@@ -89,6 +98,30 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       {onglet === 'evenements' && <VueEvenements {...vue} />}
       {onglet === 'ventes' && <VueVentes {...vue} />}
       {onglet === 'acheteurs' && <VueAcheteurs {...vue} achats={`${chemin}?onglet=ventes`} />}
+      {onglet === 'commission' && (
+        <>
+          <Groupe titre="Commission" note="La part de 8Tickets sur les ventes de cet organisateur.">
+            <Commission id={id} pour="organisateur" value={g.ownBp === null ? null : g.ownBp / 100} general={general} />
+          </Groupe>
+          <section className="carte bloc">
+            <h2>Événements avec leur propre taux</h2>
+            {g.exceptions.length ? (
+              <dl className="fiche-infos">
+                {g.exceptions.map((e) => (
+                  <div key={e.id}>
+                    <dt>
+                      <Link href={`/admin/evenements/${e.id}`}>{e.title}</Link>
+                    </dt>
+                    <dd>{taux(e.commissionBp)}</dd>
+                  </div>
+                ))}
+              </dl>
+            ) : (
+              <p className="rien">Aucun : tous ses événements suivent le taux ci-dessus. Pour en changer un seul, ouvrez l’événement, puis « Commission et plafond ».</p>
+            )}
+          </section>
+        </>
+      )}
       {onglet === 'infos' && (
         <>
           <div className="chiffres trois">

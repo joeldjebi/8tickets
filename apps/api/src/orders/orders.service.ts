@@ -22,7 +22,7 @@ import {
 } from '../db/schema.js';
 import type { CreateOrderDto } from './orders.dto.js';
 import { blocksOf, entranceOf, onSale, papierOf } from '../halls/plan.js';
-import { commissionOf, defaultBp } from './commission.js';
+import { commissionOf, ratesOf } from './commission.js';
 import { deviceOf, emailOf, holderOf, seatsOf } from '../passes/holder.js';
 import { masked } from '../passes/masked.js';
 import { protectionOf } from '../passes/protection.js';
@@ -119,7 +119,10 @@ export class OrdersService {
       const subtotal = seats.reduce((n, s) => n + s.priceXof, 0);
       const feeXof = subtotal ? this.feeXof : 0;
       // Le taux du moment est figé sur la commande : le changer plus tard ne touche pas aux ventes passées.
-      const commissionBp = event.commissionBp ?? (await defaultBp(tx));
+      // Le plus précis l'emporte : l'événement, sinon l'organisateur, sinon le taux par défaut.
+      const commissionBp =
+        event.commissionBp ??
+        (await ratesOf(tx, [event.organizationId]))(event.organizationId).bp;
       const [source] = dto.from
         ? await tx
             .select({ id: trackLinks.id })
@@ -515,6 +518,7 @@ export class OrdersService {
       plan: event.plan,
       zones: event.zones,
       paper: event.paper,
+      organizationId: event.organizationId,
       commissionBp: event.commissionBp,
     };
   }

@@ -4,8 +4,9 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { DB, type Database } from '../db/db.module.js';
+import { organizations } from '../db/schema.js';
 import { defaultPromos, setDefaultPromos } from '../sell/promos.js';
 import { defaultFree, setDefaultFree } from '../sell/quota.js';
 import {
@@ -31,6 +32,17 @@ export class DashboardService {
       throw new BadRequestException('Entrez le taux par défaut.');
     await setDefaultBp(this.db, toBp(percent));
     return this.commission();
+  }
+
+  /** Taux d'un organisateur, pour tous ses événements sans taux propre ; `null` : le taux par défaut. */
+  async setOrganizerCommission(id: string, percent: number | null) {
+    const [done] = await this.db
+      .update(organizations)
+      .set({ commissionBp: percent === null ? null : toBp(percent) })
+      .where(eq(organizations.id, id))
+      .returning({ bp: organizations.commissionBp });
+    if (!done) throw new NotFoundException('Organisateur introuvable.');
+    return { percent: done.bp === null ? null : toPercent(done.bp) };
   }
 
   /** Billets sans commission permis par événement, quand il n'a pas son propre plafond. */
@@ -64,8 +76,8 @@ export class DashboardService {
       select e.id, e.title, e.status, to_char(e.starts_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "startsAt",
              (e.sales_open or coalesce(e.sales_open_at <= now(), false)) as "salesOpen",
              e.commission_bp as "commissionBp",
-             coalesce((select value from settings where key = 'commission_bp'), 0)::int as "defaultBp"
-        from events e where e.id = ${id}`)
+             coalesce(g.commission_bp, (select value from settings where key = 'commission_bp'), 0)::int as "defaultBp"
+        from events e join organizations g on g.id = e.organization_id where e.id = ${id}`)
     ).rows;
     if (!event) throw new NotFoundException('Événement introuvable.');
     const [[totals], methods, [rest]] = await Promise.all([

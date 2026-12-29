@@ -2,7 +2,7 @@
 export type Recherche = Promise<Record<string, string | string[] | undefined>>;
 export type Valeurs = Record<string, string>;
 
-const API: Record<string, string> = { q: 'q', organisateur: 'org', evenement: 'event', moyen: 'method', type: 'category', vue: 'view', jours: 'days', du: 'from', au: 'to', tri: 'sort', page: 'page', sujet: 'topic' };
+const API: Record<string, string> = { q: 'q', organisateur: 'org', evenement: 'event', client: 'buyer', moyen: 'method', type: 'category', vue: 'view', jours: 'days', du: 'from', au: 'to', tri: 'sort', page: 'page', sujet: 'topic' };
 export const PERIODES: [string, string][] = [
   ['7', '7 derniers jours'],
   ['30', '30 derniers jours'],

@@ -35,7 +35,7 @@ export function Donnees() {
       <h3>Qui y a accès</h3>
       <ul>
         <li>L’équipe 8Tickets, pour les besoins ci-dessus.</li>
-        <li>L’organisateur, pour les ventes et les entrées de ses propres événements.</li>
+        <li>L’organisateur, pour les ventes et les entrées de ses propres événements. Il ne voit votre nom, votre numéro et votre e-mail qu’en partie, sauf s’il vous a invité lui-même : il a alors saisi votre nom et votre e-mail.</li>
         <li>FineoPay, notre prestataire de paiement, et votre opérateur Mobile Money ou votre banque.</li>
         <li>Notre hébergeur, Contabo. Les données sont stockées sur un serveur situé hors de la CEDEAO.</li>
         <li>Google, qui fournit les polices de caractères du site et reçoit à ce titre votre adresse IP. Si vous ajoutez un billet à Google Wallet, Google en reçoit aussi le contenu.</li>

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { lire, versApi, type Recherche } from '@/gestion/filtre';
 import { Filtres } from '@/gestion/Filtres';
 import { francs, nombre, petiteDate, plural } from '@/gestion/format';
-import { Fichiers } from '@/gestion/Tableaux';
+import { Fichiers, taux } from '@/gestion/Tableaux';
 import { Chiffre, Titre } from '@/gestion/ui';
 import { asUser, requireRole, type OrganizerList } from '@/lib/api';
 
@@ -88,7 +88,13 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
                     <td className="large date">{petiteDate(g.createdAt)}</td>
                     <td className="opt n">{nombre(g.events)}</td>
                     <td className="opt n">{nombre(g.seats)}</td>
-                    <td className="large n">{francs(g.commissionXof)}</td>
+                    <td className="large n">
+                      {francs(g.commissionXof)}
+                      <small>
+                        {taux(g.commissionBp)}
+                        {g.ownBp !== null && ', taux propre'}
+                      </small>
+                    </td>
                     <td className="n">
                       <b>{francs(g.revenueXof)}</b>
                     </td>

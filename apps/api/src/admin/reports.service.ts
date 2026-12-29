@@ -8,6 +8,7 @@ import { sql, type SQL } from 'drizzle-orm';
 import { type Column, toCsv, toXlsx } from '../common/sheet.js';
 import { DB, type Database } from '../db/db.module.js';
 import { placeLabel } from '../halls/plan.js';
+import { discreet } from '../passes/masked.js';
 import { defaultBp } from '../orders/commission.js';
 import type { ReportQuery } from './reports.dto.js';
 
@@ -17,7 +18,10 @@ const EXPORT_MAX = 50_000;
 const DAY = 86_400_000;
 
 /** Filtres d'une lecture. `org` est imposé par le serveur côté organisateur. */
-export type Filters = ReportQuery;
+export type Filters = ReportQuery & {
+  /** Pour un organisateur : coordonnées des clients en partie cachées. Posé par le contrôleur, jamais lu dans l'adresse. */
+  hide?: boolean;
+};
 /** Qui regarde : le super admin voit tout, un organisateur sa seule structure. */
 export type Viewer = { org: string | null; boss: boolean };
 
@@ -154,13 +158,13 @@ export class ReportsService {
     return { list, totals: net(totals), ...pages(page, totals.orders) };
   }
 
-  private saleRows(f: Filters, limit: number, offset = 0) {
+  private async saleRows(f: Filters, limit: number, offset = 0) {
     const order: Record<string, SQL> = {
       ancien: sql`o.paid_at, o.id`,
       montant: sql`o.total_xof desc, o.paid_at desc, o.id`,
       places: sql`s.count desc, o.paid_at desc, o.id`,
     };
-    return this.rows(sql`
+    const list = await this.rows(sql`
       select o.id, e.id as "eventId", e.title as event, g.id as "orgId", g.name as organization,
              o.phone, o.email, o.total_xof as "totalXof",
              (o.total_xof - o.fee_xof) as "ticketsXof", o.fee_xof as "feeXof",
@@ -176,6 +180,7 @@ export class ReportsService {
         ${scope(f, period(f))}
        order by ${order[f.sort ?? ''] ?? sql`o.paid_at desc, o.id`}
        limit ${limit} offset ${offset}`);
+    return f.hide ? list.map(discreet) : list;
   }
 
   /** Clients : toutes les commandes d'un même numéro (ou d'un même e-mail) réunies. */
@@ -193,13 +198,13 @@ export class ReportsService {
     return { list, totals, ...pages(page, totals.buyers) };
   }
 
-  private buyerRows(f: Filters, limit: number, offset = 0) {
+  private async buyerRows(f: Filters, limit: number, offset = 0) {
     const order: Record<string, SQL> = {
       recent: sql`max(o.paid_at) desc`,
       commandes: sql`count(*) desc, sum(o.total_xof) desc`,
     };
-    return this.rows(sql`
-      select ${buyer} as id,
+    const list = await this.rows(sql`
+      select ${buyer} as id, (array_agg(o.id order by o.paid_at desc))[1] as "lastOrder",
              (array_agg(o.phone order by o.paid_at desc) filter (where o.phone is not null))[1] as phone,
              (array_agg(o.email order by o.paid_at desc) filter (where o.email is not null))[1] as email,
              count(*)::int as orders, sum(s.count)::int as seats,
@@ -211,6 +216,10 @@ export class ReportsService {
        group by ${buyer}
        order by ${order[f.sort ?? ''] ?? sql`sum(o.total_xof) desc, max(o.paid_at) desc`}, 1
        limit ${limit} offset ${offset}`);
+    // `id` est le numéro ou l'adresse en clair : il ne sort pas non plus.
+    return f.hide
+      ? list.map((b) => ({ ...discreet(b), id: b.lastOrder }))
+      : list;
   }
 
   /** Billets en cours de validité et la personne qui les porte ; la période porte sur la date de l'événement. */
@@ -330,7 +339,7 @@ export class ReportsService {
              (e.sales_open or coalesce(e.sales_open_at <= now(), false)) as "salesOpen",
              e.cover_file as "coverFile", e.cover_width as "coverWidth", e.cover_height as "coverHeight",
              (e.organization_id = ${viewer.org}) is true as mine,
-             coalesce(e.commission_bp, ${general})::int as "commissionBp",
+             coalesce(e.commission_bp, g.commission_bp, ${general})::int as "commissionBp",
              (select coalesce(sum(capacity), 0)::int from ticket_types where event_id = e.id) as room,
              x.sold, x.orders, x."revenueXof", x."commissionXof",
              (x."revenueXof" - x."commissionXof") as "netXof"
@@ -374,7 +383,8 @@ export class ReportsService {
     };
   }
 
-  private organizerRows(f: Filters, id?: string) {
+  private async organizerRows(f: Filters, id?: string) {
+    const general = await defaultBp(this.db);
     const order: Record<string, SQL> = {
       nom: sql`lower(g.name)`,
       recent: sql`g.created_at desc`,
@@ -392,6 +402,7 @@ export class ReportsService {
              u.name as contact, u.email, coalesce(u.role = 'super_admin', false) as house,
              (select count(*)::int from events e
                where e.organization_id = g.id and e.status <> 'draft') as events,
+             g.commission_bp as "ownBp", coalesce(g.commission_bp, ${general})::int as "commissionBp",
              ${online} as online, s.*, (s."revenueXof" - s."commissionXof") as "netXof"
         from organizations g
         left join lateral (
@@ -420,13 +431,18 @@ export class ReportsService {
   async organizer(id: string) {
     const [org] = await this.organizerRows({}, id);
     if (!org) throw new NotFoundException('Organisateur introuvable.');
-    const [users, halls, [more]] = await Promise.all([
+    const [users, halls, exceptions, [more]] = await Promise.all([
       this.rows(sql`
         select id, name, email, role, access, ${at(sql`created_at`)} as "createdAt"
           from users where organization_id = ${id} order by created_at`),
       this.rows(sql`
         select id, name, commune, ${at(sql`created_at`)} as "createdAt", done_at is not null as done
           from hall_requests where organization_id = ${id} order by created_at desc`),
+      // Ces événements gardent leur propre taux, quel que soit celui de l'organisateur.
+      this.rows(sql`
+        select id, title, commission_bp as "commissionBp" from events
+         where organization_id = ${id} and commission_bp is not null and status not in ('draft', 'cancelled')
+         order by starts_at desc`),
       this.rows(sql`
         select
           (select count(*)::int from events where organization_id = ${id} and status = 'draft') as drafts,
@@ -447,7 +463,7 @@ export class ReportsService {
              join events e on e.id = o.event_id
             where e.organization_id = ${id} and p.status = 'refund_due') as "refundXof"`),
     ]);
-    return { ...org, ...more, users, halls };
+    return { ...org, ...more, users, halls, exceptions };
   }
 
   /** Choix proposés dans les filtres. */
@@ -649,6 +665,7 @@ export class ReportsService {
           n('Commandes', 'orders'),
           n('Billets vendus', 'seats'),
           xof('Ventes', 'revenueXof'),
+          rate,
           xof('Commission 8Tickets', 'commissionXof'),
           xof('Part de l’organisateur', 'netXof'),
         ],
@@ -747,6 +764,12 @@ const scopeEvent = (f: Filters) =>
 function scope(f: Filters, range: Range | null) {
   // Avec ou sans indicatif, c'est le même numéro.
   const digits = (f.q ?? '').replace(/\D/g, '').slice(-10);
+  // Coordonnées cachées : seule une recherche complète trouve, sinon on les devinerait lettre par lettre.
+  const contact = f.hide
+    ? sql`lower(o.email) = lower(${f.q ?? ''})
+             or ${digits.length === 10 ? sql`right(regexp_replace(o.phone, '\\D', '', 'g'), 10) = ${digits}` : sql`false`}`
+    : sql`o.email ilike ${like(f.q ?? '')}
+             or ${digits.length >= 4 ? sql`regexp_replace(o.phone, '\\D', '', 'g') like ${like(digits)}` : sql`false`}`;
   return sql`
     from orders o
     join events e on e.id = o.event_id
@@ -759,6 +782,12 @@ function scope(f: Filters, range: Range | null) {
       select count(*)::int as count from order_seats where order_id = o.id) s
    where o.status = 'paid' ${scopeEvent(f)} ${between(sql`o.paid_at`, range)}
      ${
+       f.buyer
+         ? sql`and ${buyer} = (select ${buyer} from orders o join events e on e.id = o.event_id
+                 where o.id = ${f.buyer} ${f.org ? sql`and e.organization_id = ${f.org}` : sql``})`
+         : sql``
+     }
+     ${
        f.method === 'free'
          ? sql`and p.method is null`
          : f.method
@@ -767,8 +796,7 @@ function scope(f: Filters, range: Range | null) {
      }
      ${
        f.q
-         ? sql`and (e.title ilike ${like(f.q)} or o.email ilike ${like(f.q)}
-             or ${digits.length >= 4 ? sql`regexp_replace(o.phone, '\\D', '', 'g') like ${like(digits)}` : sql`false`}
+         ? sql`and (e.title ilike ${like(f.q)} or ${contact}
              or exists (select 1 from payments q where q.order_id = o.id
                    and (q.ref ilike ${like(f.q)} or q.provider_reference ilike ${like(f.q)})))`
          : sql``

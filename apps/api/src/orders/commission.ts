@@ -1,6 +1,6 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { Database, Tx } from '../db/db.module.js';
-import { settings } from '../db/schema.js';
+import { organizations, settings } from '../db/schema.js';
 
 /** Réglage où le super admin range le taux par défaut. */
 const KEY = 'commission_bp';
@@ -12,6 +12,26 @@ export const MAX_BP = 10_000;
 export async function defaultBp(db: Database | Tx) {
   const [row] = await db.select().from(settings).where(eq(settings.key, KEY));
   return row?.value ?? 0;
+}
+
+/**
+ * Taux suivi par les événements sans taux propre, structure par structure :
+ * celui de l'organisateur s'il en a un, sinon le taux par défaut.
+ */
+export async function ratesOf(db: Database | Tx, organizationIds: string[]) {
+  const [general, rows] = await Promise.all([
+    defaultBp(db),
+    organizationIds.length
+      ? db
+          .select({ id: organizations.id, bp: organizations.commissionBp })
+          .from(organizations)
+          .where(inArray(organizations.id, organizationIds))
+      : [],
+  ]);
+  return (organizationId: string) => {
+    const own = rows.find((g) => g.id === organizationId)?.bp ?? null;
+    return { bp: own ?? general, own: own !== null };
+  };
 }
 
 export async function setDefaultBp(db: Database | Tx, bp: number) {

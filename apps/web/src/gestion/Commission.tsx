@@ -8,22 +8,25 @@ import { Rangee } from './ui';
 /** « 2,5 » ou « 2.5 » → 2.5 ; `null` si ce n'est pas un pourcentage valable. */
 function lire(text: string) {
   const n = Number(text.trim().replace(',', '.'));
-  return text.trim() && Number.isFinite(n) && n >= 0 && n <= 100 && Math.round(n * 100) === n * 100 ? n : null;
+  return text.trim() && Number.isFinite(n) && n >= 0 && n <= 100 && Number(n.toFixed(2)) === n ? n : null;
 }
 const ecrire = (n: number) => String(n).replace('.', ',');
 
 /**
  * Taux de commission de 8Tickets, en pourcentage du prix des billets.
- * Sans `id`, c'est le taux par défaut ; avec `id`, c'est celui d'un événement (vide : il suit le taux par défaut).
+ * Sans `id`, c'est le taux par défaut ; avec `id`, celui d'un événement ou d'un organisateur (`pour`), vide s'il suit le taux `general`.
+ * Le plus précis l'emporte : l'événement, sinon l'organisateur, sinon le taux par défaut.
  */
-export function Commission({ id, value, general }: { id?: string; value: number | null; general?: number }) {
+export function Commission({ id, pour = 'evenement', value, general, parOrganisateur = false }: { id?: string; pour?: 'evenement' | 'organisateur'; value: number | null; general?: number; parOrganisateur?: boolean }) {
+  const orga = pour === 'organisateur';
+  const suivi = parOrganisateur ? 'le taux de l’organisateur' : 'le taux par défaut';
   const router = useRouter();
   const [saved, setSaved] = useState(value);
   const [text, setText] = useState(value === null ? '' : ecrire(value));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
-  const path = id ? `/admin/events/${id}/commission` : '/admin/commission';
+  const path = id ? `/admin/${orga ? 'organizers' : 'events'}/${id}/commission` : '/admin/commission';
   const typed = text.trim() === '' && id ? null : lire(text);
   const valid = typed !== null || (!!id && text.trim() === '');
   const changed = typed !== saved;
@@ -53,12 +56,12 @@ export function Commission({ id, value, general }: { id?: string; value: number 
       }}
     >
       <label>
-        <span className="vh">{id ? 'Commission de cet événement, en pourcentage' : 'Commission par défaut, en pourcentage'}</span>
+        <span className="vh">{id ? `Commission de cet ${orga ? 'organisateur' : 'événement'}, en pourcentage` : 'Commission par défaut, en pourcentage'}</span>
         <input
           type="text"
           inputMode="decimal"
           value={text}
-          placeholder={id && general !== undefined ? `Par défaut : ${ecrire(general)}` : '0'}
+          placeholder={id && general !== undefined ? `${parOrganisateur ? 'Organisateur' : 'Par défaut'} : ${ecrire(general)}` : '0'}
           aria-invalid={!valid && text !== ''}
           onChange={(e) => {
             setText(e.target.value);
@@ -72,7 +75,7 @@ export function Commission({ id, value, general }: { id?: string; value: number 
       </button>
       {id && saved !== null && (
         <button type="button" className="btn cl" disabled={busy} onClick={() => void save(null)}>
-          Suivre le taux par défaut
+          Suivre {suivi}
         </button>
       )}
     </form>
@@ -81,9 +84,10 @@ export function Commission({ id, value, general }: { id?: string; value: number 
     <>
       {id
         ? saved === null
-          ? `Cet événement suit le taux par défaut (${ecrire(general ?? 0)} %).`
-          : `Taux propre à cet événement : ${ecrire(saved)} %.`
-        : 'Part de 8Tickets sur le prix des billets, retenue sur ce qui revient à l’organisateur. Le client paie le même prix.'}{' '}
+          ? `Cet ${orga ? 'organisateur' : 'événement'} suit ${suivi} (${ecrire(general ?? 0)} %).`
+          : `Taux propre à cet ${orga ? 'organisateur' : 'événement'} : ${ecrire(saved)} %.`
+        : 'Part de 8Tickets sur le prix des billets, retenue sur ce qui revient à l’organisateur. Le client paie le même prix. Pour un taux différent, ouvrez la page d’un organisateur ou d’un événement.'}{' '}
+      {orga && 'Il vaut pour tous ses événements, sauf ceux qui ont leur propre taux. '}
       Un changement ne s’applique qu’aux prochaines commandes : les ventes passées gardent leur taux.
     </>
   );

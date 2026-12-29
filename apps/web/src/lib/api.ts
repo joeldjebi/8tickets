@@ -125,10 +125,13 @@ export interface ManagedEvent extends Omit<PublicEvent, 'coverFile' | 'ticketTyp
   /** Commission de 8Tickets sur les ventes, et ce qui revient à l'organisateur. */
   commissionXof?: number;
   netXof?: number;
-  /** Taux propre à l'événement, en % ; `null` : il suit le taux par défaut. */
+  /** Taux propre à l'événement, en % ; `null` : il suit celui de l'organisateur ou le taux par défaut. */
   commissionPercent?: number | null;
   /** Taux appliqué aux prochaines ventes, en %. */
   commissionRate?: number;
+  /** Taux suivi sans taux propre, en %, et s'il vient de l'organisateur. */
+  commissionFollowed?: number;
+  commissionByOrganizer?: boolean;
   /** Billets sans commission (invitations et papier) : plafond propre (`null` : le général), plafond appliqué, déjà utilisés. */
   freeMax: number | null;
   freeLimit?: number;
@@ -198,6 +201,9 @@ export interface OrganizerRow {
   orders: number;
   seats: number;
   revenueXof: number;
+  /** Taux propre à l'organisateur (`null` : le taux par défaut), et taux appliqué. */
+  ownBp: number | null;
+  commissionBp: number;
   commissionXof: number;
   netXof: number;
 }
@@ -206,6 +212,8 @@ export interface OrganizerList {
   totals: { organizers: number; active: number; seats: number; revenueXof: number; commissionXof: number; netXof: number };
 }
 export interface OrganizerDetail extends OrganizerRow {
+  /** Événements qui ont leur propre taux. */
+  exceptions: { id: string; title: string; commissionBp: number }[];
   drafts: number;
   submitted: number;
   rejected: number;
@@ -279,6 +287,8 @@ export interface SaleList extends Paged {
 }
 export interface BuyerRow {
   id: string;
+  /** Sa dernière commande : sert à retrouver ses achats sans écrire son numéro dans l'adresse. */
+  lastOrder: string;
   phone: string | null;
   email: string | null;
   orders: number;

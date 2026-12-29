@@ -607,7 +607,10 @@ it('invite sans frais ni commission, puis reprend les places', async () => {
       feeXof: 0,
       commissionXof: 0,
     });
-  const radio = list.find((g: any) => g.name === 'Radio Lagune');
+  // L'organisateur ne revoit pas les coordonnées en entier.
+  expect(JSON.stringify(list)).not.toMatch(/Radio|Lagune|Awa|radio@|awa@/);
+  const radio = list.find((g: any) => g.name === 'R••• L•••');
+  expect(radio.email).toBe('r•••@test.ci');
   expect(radio.places).toHaveLength(3);
   // Trois places d'invités prises côte à côte, qui ne se vendent plus.
   const { body: taken } = await call('get', `/events/${e.slug}/seats`);

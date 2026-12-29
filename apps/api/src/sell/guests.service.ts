@@ -19,6 +19,7 @@ import {
 import { onSale, placeLabel } from '../halls/plan.js';
 import { OrdersService, ticketCode } from '../orders/orders.service.js';
 import { TicketMailService } from '../orders/ticket-mail.service.js';
+import { discreet } from '../passes/masked.js';
 import { busyOf, pick } from './places.js';
 import { checkFree } from './quota.js';
 import type { GuestsDto } from './sell.dto.js';
@@ -85,7 +86,9 @@ export class GuestsService {
       if (r.entered) g.entered++;
       guests.set(r.id, g);
     }
-    return [...guests.values()].reverse();
+    const list = [...guests.values()].reverse();
+    // Le super admin voit tout ; l'organisateur ne revoit jamais les coordonnées en entier.
+    return organizationId ? list.map(discreet) : list;
   }
 
   async invite(

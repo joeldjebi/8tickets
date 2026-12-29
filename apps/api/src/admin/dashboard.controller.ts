@@ -49,7 +49,23 @@ export class DashboardController {
     );
   }
 
-  /** Taux propre à un événement ; `null` : il suit le taux par défaut. */
+  /** Taux d'un organisateur ; `null` : il suit le taux par défaut. */
+  @Put('organizers/:id/commission')
+  setOrganizerCommission(
+    @User() user: CurrentUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CommissionDto,
+  ) {
+    return this.audit.structure(
+      user,
+      id,
+      'commission',
+      'Commission de l’organisateur changée',
+      () => this.dashboard.setOrganizerCommission(id, dto.percent),
+    );
+  }
+
+  /** Taux propre à un événement ; `null` : il suit celui de l'organisateur, sinon le taux par défaut. */
   @Put('events/:id/commission')
   setEventCommission(
     @User() user: CurrentUser,

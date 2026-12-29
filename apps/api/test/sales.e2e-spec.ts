@@ -1864,6 +1864,72 @@ test('commissions : taux par défaut, exception par événement, figé sur chaqu
   expect((await buy('C1-1')).commissionXof).toBe(99);
   await sa.put('/admin/commission', { percent: 5 }).expect(200);
 
+  // Taux de l'organisateur : entre l'événement et le taux par défaut.
+  const forOrg = `/admin/organizers/${e.orgId}/commission`;
+  for (const who of [orga, admin])
+    await who.put(forOrg, { percent: 1 }).expect(403);
+  for (const percent of [-1, 101, 2.555])
+    await sa.put(forOrg, { percent }).expect(400);
+  await sa
+    .put('/admin/organizers/00000000-0000-4000-8000-000000000000/commission', {
+      percent: 1,
+    })
+    .expect(404);
+  expect((await sa.put(forOrg, { percent: 8 }).expect(200)).body).toEqual({
+    percent: 8,
+  });
+  const byOrg = await buy('A2-1');
+  expect([byOrg.commissionBp, byOrg.commissionXof]).toEqual([800, 2400]);
+  // Les autres organisateurs restent au taux par défaut.
+  const other = await show([30000, 10000]);
+  const elsewhere = await order(other.slug, ['A1-1']);
+  const [apart] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.token, elsewhere.token));
+  expect(apart.commissionBp).toBe(500);
+  // Le taux de l'événement passe avant, même à 0 %.
+  await sa.put(`/admin/events/${e.id}/commission`, { percent: 0 }).expect(200);
+  expect((await buy('A2-2')).commissionBp).toBe(0);
+  const sheet = (
+    await sa.get(`/admin/reports/organizers/${e.orgId}`).expect(200)
+  ).body;
+  expect(sheet).toMatchObject({
+    ownBp: 800,
+    commissionBp: 800,
+    exceptions: [{ id: e.id, commissionBp: 0 }],
+  });
+  await sa
+    .put(`/admin/events/${e.id}/commission`, { percent: null })
+    .expect(200);
+  expect(
+    (await sa.get(`/admin/events/${e.id}/summary`).expect(200)).body.event,
+  ).toMatchObject({ commissionBp: null, defaultBp: 800, rateBp: 800 });
+  expect(
+    (await orga.get(`/organizer/events/${e.id}`).expect(200)).body,
+  ).toMatchObject({
+    commissionRate: 8,
+    commissionFollowed: 8,
+    commissionByOrganizer: true,
+  });
+  expect(
+    (await sa.get('/admin/audit?topic=commission').expect(200)).body.list,
+  ).toContainEqual(
+    expect.objectContaining({
+      orgId: e.orgId,
+      changes: [
+        {
+          what: 'Commission de l’organisateur',
+          before: 'Taux par défaut',
+          after: '8 %',
+        },
+      ],
+    }),
+  );
+  // Sans taux d'organisateur, retour au taux par défaut.
+  await sa.put(forOrg, { percent: null }).expect(200);
+  expect((await buy('A2-3')).commissionBp).toBe(500);
+
   // Commission et net : seulement sur les commandes payées.
   for (const o of [second, third, fourth]) await pays(o.id);
   const mine = (await orga.get(`/organizer/events/${e.id}`).expect(200)).body;
@@ -2136,9 +2202,36 @@ test('historique, statistiques, acheteurs et fichiers : chacun chez soi', async 
     const file = (
       await mine(`export/ventes${query}${query ? '&' : '?'}format=csv`)
     ).text;
-    expect(file).toContain('0701010101');
+    expect(file).toContain('07 •• •• •• 01');
+    expect(file).not.toContain('0701010101');
     expect(file).not.toContain('0103030303');
   }
+  // Coordonnées des clients : jamais en entier, nulle part.
+  const seen = [
+    (await mine('sales')).text,
+    (await mine('buyers')).text,
+    (await mine('export/ventes?format=csv')).text,
+    (await mine('export/acheteurs?format=csv')).text,
+  ].join('\n');
+  expect(seen).not.toMatch(/0701010101|07 01 01 01 01/);
+  for (const o of await db
+    .select()
+    .from(orders)
+    .where(eq(orders.eventId, e.id))) {
+    if (o.email) expect(seen).not.toContain(o.email);
+    if (o.phone) expect(seen).not.toContain(o.phone);
+  }
+  // On ne les devine pas morceau par morceau ; le numéro entier trouve.
+  expect((await mine('sales?q=070101')).body.total).toBe(0);
+  expect((await mine('sales?q=0701010101')).body.total).toBe(2);
+  // Les achats d'un client, sans son numéro dans l'adresse.
+  const [loyal] = (await mine('buyers')).body.list;
+  expect(loyal).toMatchObject({ orders: 2, phone: '07 •• •• •• 01' });
+  expect((await mine(`sales?buyer=${loyal.id}`)).body.total).toBe(2);
+  // Le super admin, lui, voit tout.
+  expect(
+    (await sa(`/admin/reports/buyers?event=${e.id}`).expect(200)).text,
+  ).toMatch(/0701010101|07 01 01 01 01/);
   expect((await mine(`sales?event=${autre.id}`)).body.list).toEqual([]);
   expect((await mine(`events/${e.id}`)).body.orders).toBe(3);
   await orga(`/organizer/reports/events/${autre.id}`).expect(404);

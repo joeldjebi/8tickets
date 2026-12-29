@@ -54,7 +54,7 @@ import type { EventDto, MoveDto, SalesDto } from './events.dto.js';
 import { saleOf } from './sale.js';
 import { defaultPromos } from '../sell/promos.js';
 import { defaultFree, freeUsed } from '../sell/quota.js';
-import { defaultBp, toBp, toPercent } from '../orders/commission.js';
+import { ratesOf, toBp, toPercent } from '../orders/commission.js';
 import { protectionOf } from '../passes/protection.js';
 
 type Status = (typeof events.$inferSelect)['status'];
@@ -597,7 +597,7 @@ export class EventsService {
     return done;
   }
 
-  /** Taux propre à l'événement, en pourcentage ; `null` pour suivre le taux par défaut. */
+  /** Taux propre à l'événement, en pourcentage ; `null` pour suivre celui de l'organisateur ou le taux par défaut. */
   async setCommission(id: string, percent: number | null) {
     const [done] = await this.db
       .update(events)
@@ -732,8 +732,8 @@ export class EventsService {
           )
           .groupBy(orders.eventId)
       : [];
-    const [fallback, freeGeneral, promosGeneral, free] = await Promise.all([
-      defaultBp(this.db),
+    const [rates, freeGeneral, promosGeneral, free] = await Promise.all([
+      ratesOf(this.db, [...new Set(list.map((e) => e.organizationId))]),
       defaultFree(this.db),
       defaultPromos(this.db),
       freeUsed(
@@ -744,16 +744,20 @@ export class EventsService {
     return list.map((e) => {
       const own = sales.filter((s) => s.eventId === e.id);
       const revenueXof = own.reduce((n, s) => n + s.xof, 0);
+      const followed = rates(e.organizationId);
       const commissionXof = paid.find((p) => p.eventId === e.id)?.xof ?? 0;
       return {
         ...e,
         sold: own.reduce((n, s) => n + s.seats, 0),
         revenueXof,
-        /** Taux propre à l'événement (en %), vide s'il suit le taux par défaut. */
+        /** Taux propre à l'événement (en %), vide s'il suit celui de l'organisateur ou le taux par défaut. */
         commissionPercent:
           e.commissionBp === null ? null : toPercent(e.commissionBp),
         /** Taux appliqué aux prochaines ventes (en %). */
-        commissionRate: toPercent(e.commissionBp ?? fallback),
+        commissionRate: toPercent(e.commissionBp ?? followed.bp),
+        /** Taux suivi sans taux propre (en %), et s'il vient de l'organisateur. */
+        commissionFollowed: toPercent(followed.bp),
+        commissionByOrganizer: followed.own,
         /** Billets sans commission : plafond appliqué, et déjà utilisés. */
         freeLimit: e.freeMax ?? freeGeneral,
         freeUsed: free.get(e.id) ?? 0,

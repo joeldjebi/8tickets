@@ -31,6 +31,11 @@ export class ReportQuery {
   @IsUUID()
   event?: string;
 
+  /** Une commande : garde toutes celles du même client, sans donner ses coordonnées dans l'adresse. */
+  @IsOptional()
+  @IsUUID()
+  buyer?: string;
+
   /** Moyen de paiement, ou « free » pour les commandes sans paiement. */
   @IsOptional()
   @Matches(/^[a-z_]{1,20}$/)

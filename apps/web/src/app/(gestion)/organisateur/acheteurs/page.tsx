@@ -7,7 +7,7 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
   await requireRole('organizer', 'accountant');
   return (
     <>
-      <Titre titre="Vos acheteurs">N’utilisez ces coordonnées que pour vos événements : ce sont des données personnelles.</Titre>
+      <Titre titre="Vos acheteurs">Pour protéger vos clients, leur numéro et leur e-mail sont en partie cachés.</Titre>
       <VueAcheteurs admin={false} chemin="/organisateur/acheteurs" valeurs={await lire(searchParams)} achats="/organisateur/ventes" />
     </>
   );

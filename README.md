@@ -79,6 +79,14 @@ Après « À l'affiche », `apps/web/src/site/entree.js` poursuit le récit : la
 
 `/admin/historique` et `/organisateur/historique` : qui a changé quoi, avant et après (prix, portes, commission, paiements, équipe…). Toute nouvelle action de gestion doit passer par `AuditService`. L'organisateur voit « 8Tickets » à la place du nom de nos employés.
 
+## Coordonnées des spectateurs
+
+Un organisateur ne voit jamais en entier le nom, le numéro ou l'e-mail d'un spectateur : ventes, acheteurs, invités et fichiers passent par `discreet` (`apps/api/src/passes/masked.ts`), côté serveur. Sa recherche ne trouve qu'un numéro ou une adresse complète. Le super admin voit tout. Toute nouvelle liste montrée à un organisateur doit faire pareil.
+
+## Commission
+
+Le super admin règle un taux par défaut (`/admin/paiements`), un taux par organisateur (sa fiche, « Commission ») et un taux par événement (« Commission et plafond »). Le plus précis l'emporte : événement, sinon organisateur, sinon défaut (`ratesOf`). Le taux est figé sur chaque commande.
+
 ## Contrôle à l'entrée
 
 - Fiche d'un événement publié, « Ajouter les agents » : un accès par agent ou par porte. C'est un lien secret (`/controle/<jeton>`), sans compte, que l'on peut retirer à tout moment.

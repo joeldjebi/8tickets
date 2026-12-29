@@ -105,7 +105,12 @@ export async function VueVentes({ admin, chemin, valeurs: v, fixes = {} }: Vue) 
   ];
   return (
     <>
-      <Filtres champs={champs} valeurs={v} garde={garder(v)} periode="tout" chercher="Téléphone, e-mail, référence" />
+      <Filtres champs={champs} valeurs={v} garde={{ ...garder(v), ...(v.client ? { client: v.client } : {}) }} periode="tout" chercher={admin ? 'Téléphone, e-mail, référence' : 'Numéro ou e-mail complet, référence'} />
+      {v.client && (
+        <p className="aide">
+          Achats d’un seul client. <Link href={vers(chemin, garder(v))}>Voir toutes les ventes</Link>
+        </p>
+      )}
       {!r ? (
         <Refus chemin={vers(chemin, garder(v))} />
       ) : (
@@ -148,7 +153,7 @@ export async function VueAcheteurs({ admin, chemin, valeurs: v, fixes = {}, acha
   ];
   return (
     <>
-      <Filtres champs={champs} valeurs={v} garde={garder(v)} periode="tout" chercher="Téléphone, e-mail, événement" />
+      <Filtres champs={champs} valeurs={v} garde={garder(v)} periode="tout" chercher={admin ? 'Téléphone, e-mail, événement' : 'Numéro ou e-mail complet, événement'} />
       {!r ? (
         <Refus chemin={vers(chemin, garder(v))} />
       ) : (

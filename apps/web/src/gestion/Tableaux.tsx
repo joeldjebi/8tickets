@@ -171,7 +171,7 @@ export function Acheteurs({ list, admin, chemin }: { list: BuyerList['list']; ad
                     <Icon name="acheteurs" />
                   </i>
                   <span>
-                    <Link href={`${chemin}${chemin.includes('?') ? '&' : '?'}q=${encodeURIComponent(nomDe(b))}`}>{nomDe(b)}</Link>
+                    <Link href={`${chemin}${chemin.includes('?') ? '&' : '?'}client=${b.lastOrder}`}>{nomDe(b)}</Link>
                     {b.phone && b.email && <Mail>{b.email}</Mail>}
                     <small className="mob">
                       {plural(b.seats, 'billet', 'billets')}, {petiteDate(b.lastAt)}

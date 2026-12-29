@@ -112,12 +112,20 @@ export class OrganizerReportsController {
 
   @Get('sales')
   sales(@User() user: CurrentUser, @Query() f: ReportQuery) {
-    return this.reports.sales({ ...f, org: user.organizationId! });
+    return this.reports.sales({
+      ...f,
+      org: user.organizationId!,
+      hide: true,
+    });
   }
 
   @Get('buyers')
   buyers(@User() user: CurrentUser, @Query() f: ReportQuery) {
-    return this.reports.buyers({ ...f, org: user.organizationId! });
+    return this.reports.buyers({
+      ...f,
+      org: user.organizationId!,
+      hide: true,
+    });
   }
 
   @Access('assistant', 'accountant')
@@ -155,7 +163,7 @@ export class OrganizerReportsController {
       res,
       await this.reports.file(
         kind,
-        { ...f, org: user.organizationId! },
+        { ...f, org: user.organizationId!, hide: true },
         this.viewer(user),
         format,
       ),

@@ -38,11 +38,22 @@ export const eventStatus = pgEnum('event_status', [
 /** `owner` : responsable. `assistant` : tout sauf l'argent et l'équipe. `accountant` : l'argent, en lecture. */
 export type Access = 'owner' | 'assistant' | 'accountant';
 
-export const organizations = pgTable('organizations', {
-  id: uuid().primaryKey().defaultRandom(),
-  name: text().notNull(),
-  createdAt: createdAt(),
-});
+export const organizations = pgTable(
+  'organizations',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    /** Commission de 8Tickets en points de base, pour tous ses événements ; vide, le taux par défaut s'applique. */
+    commissionBp: integer('commission_bp'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check(
+      'organizations_commission_range',
+      sql`${t.commissionBp} is null or ${t.commissionBp} between 0 and 10000`,
+    ),
+  ],
+);
 
 export const users = pgTable(
   'users',
@@ -212,7 +223,7 @@ export const events = pgTable(
     featured: boolean().notNull().default(false),
     /** E-mail exigé à l'achat ; vide, le réglage général s'applique. */
     emailRequired: boolean('email_required'),
-    /** Commission de 8Tickets en points de base (100 = 1 %) ; vide, le taux par défaut s'applique. */
+    /** Commission de 8Tickets en points de base (100 = 1 %) ; vide, celle de l'organisateur s'applique. */
     commissionBp: integer('commission_bp'),
     /** Billets sans commission permis (invitations et papier réunis) ; vide, le plafond général s'applique. */
     freeMax: integer('free_max'),

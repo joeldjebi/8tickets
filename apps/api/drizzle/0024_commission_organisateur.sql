@@ -1,0 +1,2 @@
+ALTER TABLE "organizations" ADD COLUMN "commission_bp" integer;--> statement-breakpoint
+ALTER TABLE "organizations" ADD CONSTRAINT "organizations_commission_range" CHECK ("organizations"."commission_bp" is null or "organizations"."commission_bp" between 0 and 10000);

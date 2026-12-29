@@ -39,7 +39,7 @@ export function Fiche({ event: e, halls, owner, direct = false, base, email, def
   const tache = liste.flatMap((r) => r.taches).find((t) => t.cle === onglet && !t.page);
   const commission = sa && (
     <>
-      <Commission id={e.id} value={e.commissionPercent ?? null} general={defaultRate} />
+      <Commission id={e.id} value={e.commissionPercent ?? null} general={e.commissionFollowed ?? defaultRate} parOrganisateur={e.commissionByOrganizer} />
       <Plafond id={e.id} value={e.freeMax} general={freeGeneral} used={e.freeUsed} />
       <Reductions id={e.id} value={e.promosAllowed} general={promosGeneral} />
     </>

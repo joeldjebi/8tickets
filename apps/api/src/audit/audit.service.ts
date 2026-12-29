@@ -110,6 +110,31 @@ export class AuditService {
     return result;
   }
 
+  /** La même chose pour un réglage qui vaut pour toute une structure. */
+  async structure<T>(
+    user: Who,
+    id: string,
+    topic: Topic,
+    action: string,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    const read = async (): Promise<Snapshot> => {
+      const [g] = await this.db
+        .select({ bp: organizations.commissionBp })
+        .from(organizations)
+        .where(eq(organizations.id, id));
+      return new Map([
+        ['Commission de l’organisateur', percent(g?.bp) ?? 'Taux par défaut'],
+      ]);
+    };
+    const before = await read();
+    const result = await run();
+    const changes = diff(before, await read());
+    if (changes.length)
+      await this.write(user, { topic, action, organizationId: id, changes });
+    return result;
+  }
+
   /** La même chose pour les réglages généraux. */
   async settings<T>(
     user: Who,
@@ -168,7 +193,7 @@ export class AuditService {
       ['Vente', e.salesOpen ? 'Ouverte' : 'Fermée'],
       ['Ouverture de la vente', when(e.salesOpenAt)],
       ['À la une', e.featured ? 'Oui' : 'Non'],
-      ['Commission', percent(e.commissionBp) ?? 'Taux par défaut'],
+      ['Commission', percent(e.commissionBp) ?? 'Pas de taux propre'],
       [
         'Billets sans commission',
         e.freeMax === null ? 'Plafond général' : `${e.freeMax} au plus`,
