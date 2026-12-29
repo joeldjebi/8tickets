@@ -75,7 +75,7 @@ export function shell(page: string, tous: PublicEvent[], moyens: string[], curre
   <p class="lacher" aria-hidden="true">Lâchez votre affiche ici</p></section>
  <footer><div class="pied">
   <nav class="suite" aria-label="Prochains événements"><h2>Prochains événements</h2>${suite}</nav>
-  <nav aria-label="Billets"><h2>Billets</h2><a href="/#prog" data-mur>Tous les événements</a><button data-step="3" id="mesbillets" hidden>Mes derniers billets</button><button data-retrouver>Retrouver mes billets</button>${moyens.length ? `<h3>Paiement</h3><p>${moyens.map(esc).join(', ')}</p>` : ''}</nav>
+  <nav aria-label="Billets"><h2>Billets</h2><a href="/#prog" data-mur>Tous les événements</a><button data-step="3" id="mesbillets" hidden>Mes derniers billets</button><button data-retrouver>J’ai déjà un billet</button>${moyens.length ? `<h3>Paiement</h3><p>${moyens.map(esc).join(', ')}</p>` : ''}</nav>
   <nav aria-label="Organisateurs"><h2>Organisateurs</h2><a href="/inscription">Créer un compte</a><a href="/connexion">Se connecter</a><a href="/organisateur">Mon espace</a></nav></div>
   <canvas aria-hidden="true"></canvas>
   <div class="bas"><span>© ${new Date().getUTCFullYear()} 8Tickets, le maestro de la billetterie en Côte d’Ivoire</span><a href="/confidentialite">Confidentialité</a>${TEXTES_VISIBLES ? '<a href="/conditions-de-vente">Conditions de vente</a><a href="/mentions-legales">Mentions légales</a>' : ''}<button data-home>Haut de page</button></div></footer>

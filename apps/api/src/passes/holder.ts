@@ -31,6 +31,17 @@ export const emailOf = ({ order, pass }: Holder) =>
   pass ? pass.email : order.email;
 export const deviceOf = ({ order, pass }: Holder) =>
   pass ? pass.deviceKey : order.deviceKey;
+/** Qui a envoyé ce billet, masqué. Vide sans e-mail connu, `null` pour l'acheteur. */
+export async function senderOf(db: Database | Tx, { order, pass }: Holder) {
+  if (!pass) return null;
+  const [from] = pass.fromPassId
+    ? await db
+        .select({ email: passes.email })
+        .from(passes)
+        .where(eq(passes.id, pass.fromPassId))
+    : [order];
+  return from?.email ? masked(from.email) : '';
+}
 /** Le porteur a-t-il encore ce billet, ou l'a-t-il envoyé ? */
 export const owns = ({ order, pass }: Holder, seat: Seat) =>
   seat.orderId === order.id && seat.passId === (pass?.id ?? null);

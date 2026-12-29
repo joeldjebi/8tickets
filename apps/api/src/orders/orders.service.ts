@@ -23,7 +23,13 @@ import {
 import type { CreateOrderDto } from './orders.dto.js';
 import { blocksOf, entranceOf, onSale, papierOf } from '../halls/plan.js';
 import { commissionOf, ratesOf } from './commission.js';
-import { deviceOf, emailOf, holderOf, seatsOf } from '../passes/holder.js';
+import {
+  deviceOf,
+  emailOf,
+  holderOf,
+  seatsOf,
+  senderOf,
+} from '../passes/holder.js';
 import { masked } from '../passes/masked.js';
 import { protectionOf } from '../passes/protection.js';
 import { keyName, refOf } from '../passes/seal.js';
@@ -233,9 +239,10 @@ export class OrdersService {
       .select()
       .from(events)
       .where(eq(events.id, order.eventId));
-    const [seats, protection] = await Promise.all([
+    const [seats, protection, receivedFrom] = await Promise.all([
       seatsOf(this.db, holder),
       protectionOf(this.db, event),
+      senderOf(this.db, holder),
     ]);
     const paid = order.status === 'paid';
     const email = emailOf(holder);
@@ -315,6 +322,8 @@ export class OrdersService {
             received: !!pass,
           }
         : {}),
+      /** Billet reçu : de qui, masqué. */
+      receivedFrom,
       /** Où les billets sont envoyés, masqué : ce lien peut être partagé. */
       sentTo: paid && email ? masked(email) : null,
       seats: seats.map(({ seat: s, sent }) => ({

@@ -29,7 +29,7 @@ import {
   retrievals,
 } from '../db/schema.js';
 import { FindMail } from '../mail/mails.js';
-import { bind, deviceOf } from '../passes/holder.js';
+import { bind, deviceOf, senderOf } from '../passes/holder.js';
 import { masked } from '../passes/masked.js';
 import { protectionOf } from '../passes/protection.js';
 import { isKey } from '../passes/seal.js';
@@ -104,10 +104,13 @@ export class RetrievalService {
         await bind(this.db, h, key, deviceOf(h));
     }
     return {
-      orders: found.map((h) => ({
-        token: (h.pass ?? h.order).token,
-        event: h.event.slug,
-      })),
+      orders: await Promise.all(
+        found.map(async (h) => ({
+          token: (h.pass ?? h.order).token,
+          event: h.event.slug,
+          receivedFrom: await senderOf(this.db, h),
+        })),
+      ),
     };
   }
 

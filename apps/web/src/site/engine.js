@@ -1593,7 +1593,7 @@ export function startSite(root, { events: data, options, order }) {
     $('#paiement').style.cssText = '';
     document.body.classList.add('surcouleur');
     $('#paiement').innerHTML =
-      `<div class="ok"><h1>${n > 1 ? 'Vos billets sont prêts' : 'Votre billet est prêt'}</h1><p>${o.secured ? `Ouvrez-${n > 1 ? 'les' : 'le'} sur le téléphone que vous aurez à l’entrée : ${n > 1 ? 'ils ne s’affichent' : 'il ne s’affiche'} que sur un seul. Le QR code apparaîtra le ${jourHeure(o.revealAt)}.` : `Montrez le QR code à l’entrée. Portes à ${e.o}.`}${S.order.sentTo ? `<br>${n > 1 ? 'Ils sont' : 'Il est'} aussi envoyé${n > 1 ? 's' : ''} à ${esc(S.order.sentTo)}.` : ''}</p><div class="out">${seats.map((s, i) => `<div style="--i:${i};--r:${(i - (n - 1) / 2) * 2.4}deg">${ticket(S.e, placeDe(s), s.qr, s.sent ? 'Envoyé' : o.secured ? 'QR code sur votre téléphone' : '', s.entrance)}</div>`).join('')}</div><div class="garder"><a class="btn" href="/billet/${S.order.token}">${o.secured ? `Ouvrir ${n > 1 ? 'mes billets' : 'mon billet'}` : 'Présenter à l’entrée'}</a><a class="btn" href="/api/orders/${S.order.token}/tickets/pdf" download>Télécharger ${o.secured ? 'le reçu' : 'en PDF'}</a></div><p class="note" role="alert" hidden></p><div class="autour">${lienAgenda(e)}${lienCarte(e)}${partage(e, date(e))}</div><button class="btn ligne2" data-home>Voir d’autres événements</button></div>`;
+      `<div class="ok"><h1>${n > 1 ? 'Vos billets sont prêts' : 'Votre billet est prêt'}</h1><p>${o.receivedFrom == null ? '' : `<b>${recuDe(o)}</b><br>`}${o.secured ? `Ouvrez-${n > 1 ? 'les' : 'le'} sur le téléphone que vous aurez à l’entrée : ${n > 1 ? 'ils ne s’affichent' : 'il ne s’affiche'} que sur un seul. Le QR code apparaîtra le ${jourHeure(o.revealAt)}.` : `Montrez le QR code à l’entrée. Portes à ${e.o}.`}${S.order.sentTo ? `<br>${n > 1 ? 'Ils sont' : 'Il est'} aussi envoyé${n > 1 ? 's' : ''} à ${esc(S.order.sentTo)}.` : ''}</p><div class="out">${seats.map((s, i) => `<div style="--i:${i};--r:${(i - (n - 1) / 2) * 2.4}deg">${ticket(S.e, placeDe(s), s.qr, s.sent ? 'Envoyé' : o.secured ? 'QR code sur votre téléphone' : '', s.entrance)}</div>`).join('')}</div><div class="garder"><a class="btn" href="/billet/${S.order.token}">${o.secured ? `Ouvrir ${n > 1 ? 'mes billets' : 'mon billet'}` : 'Présenter à l’entrée'}</a><a class="btn" href="/api/orders/${S.order.token}/tickets/pdf" download>Télécharger ${o.secured ? 'le reçu' : 'en PDF'}</a></div><p class="note" role="alert" hidden></p><div class="autour">${lienAgenda(e)}${lienCarte(e)}${partage(e, date(e))}</div><button class="btn ligne2" data-home>Voir d’autres événements</button></div>`;
     document.body.dataset.ok = 1;
     portefeuilles();
   }
@@ -1601,6 +1601,7 @@ export function startSite(root, { events: data, options, order }) {
   // ---------- Billets perdus ----------
   const perdu = $('#retrouve');
   /** Le billet n'apparaît jamais sur la seule foi d'un numéro : un code part à l'e-mail de l'achat. */
+  const recuDe = (o) => (o.receivedFrom ? `Reçu de ${esc(o.receivedFrom)}` : 'Reçu d’un ami');
   function retrouver() {
     let id;
     const forme = $('form', perdu),
@@ -1625,7 +1626,7 @@ export function startSite(root, { events: data, options, order }) {
       };
     const contact = () => {
       vue(
-        `<h2 id="rt">Retrouver mes billets</h2><p>Nous vous envoyons un code à l’adresse e-mail donnée à l’achat.</p><label class="n">E-mail ou numéro de téléphone utilisé pour l’achat<input name="contact" autocomplete="email" autocapitalize="none" maxlength="200"></label>`,
+        `<h2 id="rt">J’ai déjà un billet</h2><p>Entrez l’e-mail ou le numéro de l’achat. Un ami vous a envoyé un billet ? Entrez l’e-mail où vous l’avez reçu. Un code y sera envoyé.</p><p>Un billet que vous avez envoyé ne revient pas ici.</p><label class="n">E-mail ou numéro de téléphone<input name="contact" autocomplete="email" autocapitalize="none" maxlength="200"></label>`,
         'Recevoir le code',
       );
       forme.onsubmit = envoi(async (v) => {
@@ -1637,7 +1638,7 @@ export function startSite(root, { events: data, options, order }) {
     const code = (r) => {
       const ou = r.sentTo.map((m) => `<b>${esc(m)}</b>`).join(' et ');
       vue(
-        `<h2 id="rt">Entrez le code</h2><p>${r.sure ? `Nous l’avons envoyé à ${ou}.` : `Si des billets à venir ont été achetés avec ${ou}, le code vient d’y être envoyé.`} Regardez aussi dans les indésirables.</p><label class="n">Code à 6 chiffres<input name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9"></label>`,
+        `<h2 id="rt">Entrez le code</h2><p>${r.sure ? `Nous l’avons envoyé à ${ou}.` : `Si des billets à venir sont liés à ${ou}, le code vient d’y être envoyé.`} Regardez aussi dans les indésirables.</p><label class="n">Code à 6 chiffres<input name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="9"></label>`,
         'Voir mes billets',
       );
       $('.gestes', forme).insertAdjacentHTML('beforeend', '<button type="button" class="autre">Je n’ai rien reçu</button>');
@@ -1647,7 +1648,7 @@ export function startSite(root, { events: data, options, order }) {
         if (orders.length === 1) return ouvre(orders[0].token);
         const l = orders.map((o) => {
           const e = EV.find((e) => e.slug === o.event);
-          return `<a href="/commande/${esc(o.token)}">${e ? `<b>${esc(e.n)}</b><span>${date(e, { day: 'numeric', month: 'long' })}, ${e.h}</span>` : '<b>Événement en cours</b>'}</a>`;
+          return `<a href="/commande/${esc(o.token)}">${e ? `<b>${esc(e.n)}</b><span>${date(e, { day: 'numeric', month: 'long' })}, ${e.h}</span>` : '<b>Événement en cours</b>'}${o.receivedFrom == null ? '' : `<span>${recuDe(o)}</span>`}</a>`;
         });
         vue(`<h2 id="rt">Vos billets</h2><nav class="trouves" aria-label="Vos billets">${l.join('')}</nav>`, '');
         forme.onsubmit = null;

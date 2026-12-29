@@ -26,6 +26,8 @@ export interface Billets {
   /** Nom du téléphone qui porte les billets. */
   device?: string | null;
   hasEmail?: boolean;
+  /** Billet reçu : de qui, masqué. Vide sans e-mail connu. */
+  receivedFrom?: string | null;
 }
 type Panneau = { quoi: 'envoi'; ref: string; place: string } | { quoi: 'code'; id: string; sentTo: string } | null;
 
@@ -228,6 +230,7 @@ export function PageBillet({ token, billets }: { token: string; billets: Billets
                   <br />
                   {e.venue}, {e.commune}
                 </p>
+                {b.receivedFrom != null && <p className="parou">{b.receivedFrom ? `Reçu de ${b.receivedFrom}` : 'Reçu d’un ami'}</p>}
               </div>
             </div>
             <div className="qr">

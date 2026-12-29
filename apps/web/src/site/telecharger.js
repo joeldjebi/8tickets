@@ -62,12 +62,12 @@ function ecrans({ EV, esc, date, prix }) {
     une = EV[liste[0]],
     genres = ['Tout', ...new Set(EV.map((e) => e.g))].slice(0, 5);
   const j = (e, o) => date(e, o);
-  return `<div class="ap-e ap-billets"><h3>Mes billets</h3><p>${liste.length} places prêtes pour l’entrée. Elles marchent sans connexion.</p>${liste
+  return `<div class="ap-e ap-billets"><h3>Mes billets</h3><p>${liste.length} places prêtes, même sans connexion</p>${liste
     .map(
       (i, n) =>
         `<div class="ap-talon${n ? '' : ' un'}"><span class="ap-v">${img(i)}</span><span><b>${esc(EV[i].n)}</b>${court(EV[i])}<br>${esc(EV[i].l)}</span><em><b>1</b>place</em></div>`,
     )
-    .join('')}<div class="ap-autre">Retrouver un autre billet</div>${menu(1)}<i class="ap-doigt"></i></div>
+    .join('')}<div class="ap-autre">Il manque un billet ?</div>${menu(1)}<i class="ap-doigt"></i></div>
 <div class="ap-e ap-billet"><div class="ap-haut"><i>${ico('M6 6l12 12M18 6 6 18')}</i>Mes billets</div>
  <div class="ap-carte"><div class="ap-tete"><img src="/m.png" alt="">8TICKETS<span>BILLET 1/1</span></div><div class="ap-qui"><span class="ap-v">${img(liste[0])}</span><span><b>${esc(une.n)}</b>${j(une)} à ${esc(une.h)}</span></div>
  <div class="ap-code"><canvas width="${QM * 10}" height="${QM * 10}"></canvas><i class="ap-temps"></i><span>8T-000-01A2</span></div>

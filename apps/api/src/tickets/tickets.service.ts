@@ -15,7 +15,13 @@ import {
 import { CoversService } from '../events/covers.service.js';
 import { entranceOf, placeLabel } from '../halls/plan.js';
 import { qrPath } from '../orders/orders.service.js';
-import { deviceOf, emailOf, holderOf, seatsOf } from '../passes/holder.js';
+import {
+  deviceOf,
+  emailOf,
+  holderOf,
+  seatsOf,
+  senderOf,
+} from '../passes/holder.js';
 import { protectionOf } from '../passes/protection.js';
 import { keyName, refOf } from '../passes/seal.js';
 
@@ -146,6 +152,8 @@ export class TicketsService {
     return {
       event,
       secured,
+      /** Billet reçu : de qui, masqué. */
+      receivedFrom: await senderOf(this.db, holder),
       ...(secured && {
         now: new Date(),
         revealAt: protection.revealAt,

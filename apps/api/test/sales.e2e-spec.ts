@@ -2660,9 +2660,16 @@ test('billets renforcés : QR tournant, un seul téléphone, envoi, guichet et r
     .from(schema.passes)
     .where(isNotNull(schema.passes.cancelledAt));
   await api().get(`/api/orders/${dead.token}/tickets/screen`).expect(404);
-  // L'ami ne voit que son billet, et le reçoit aussi avec « Retrouver mes billets ».
+  // L'ami ne voit que son billet, et le reçoit aussi avec « J'ai déjà un billet ».
   const { body: his } = await api().get(`/api/orders/${pass}`).expect(200);
-  expect(his).toMatchObject({ status: 'paid', received: true, device: null });
+  expect(his).toMatchObject({
+    status: 'paid',
+    received: true,
+    receivedFrom: 'a•••@x.test',
+    device: null,
+  });
+  expect((await screen(pass)).receivedFrom).toBe('a•••@x.test');
+  expect((await screen(o.token)).receivedFrom).toBeNull();
   expect(his.seats.map((s: any) => s.ref)).toEqual([r2]);
   await vi.waitFor(() =>
     expect(JSON.stringify(boite.mails)).toContain(`/billet/${pass}`),
@@ -2674,7 +2681,9 @@ test('billets renforcés : QR tournant, un seul téléphone, envoi, guichet et r
     code: await lastCode('ami@x.test'),
     key: ami.key,
   }).expect(200);
-  expect(back.orders).toEqual([{ token: pass, event: e.slug }]);
+  expect(back.orders).toEqual([
+    { token: pass, event: e.slug, receivedFrom: 'a•••@x.test' },
+  ]);
   expect((await screen(pass)).device).toBe(ami.name);
   const { body: late } = await post(
     `/orders/${o.token}/take-back`,
