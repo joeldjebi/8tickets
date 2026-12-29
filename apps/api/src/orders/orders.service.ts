@@ -27,6 +27,7 @@ import { deviceOf, emailOf, holderOf, seatsOf } from '../passes/holder.js';
 import { masked } from '../passes/masked.js';
 import { protectionOf } from '../passes/protection.js';
 import { keyName, refOf } from '../passes/seal.js';
+import { planView } from '../instalments/plans.js';
 import {
   applyPromo,
   hasPromos,
@@ -35,6 +36,11 @@ import {
 } from '../sell/promos.js';
 
 const HOLD_MS = 10 * 60_000;
+/** Ce qui revient au client : tout le paiement, ou la part prévue par les règles des versements. */
+export const backXof =
+  sql<number>`coalesce(${payments.refundXof}, ${payments.amountXof})`.mapWith(
+    Number,
+  );
 const minutes = (n: number) => new Date(Date.now() + n * 60_000);
 
 /** Sans les caractères qu'on confond à la lecture (0/O, 1/I). 24 × 5 bits = 120 bits. */
@@ -246,7 +252,7 @@ export class OrdersService {
             .select({
               status: payments.status,
               at: payments.refundedAt,
-              amountXof: payments.amountXof,
+              amountXof: backXof,
             })
             .from(payments)
             .where(
@@ -255,14 +261,23 @@ export class OrdersService {
                 inArray(payments.status, ['refund_due', 'refunded']),
               ),
             );
+    const { offer, plan } = pass
+      ? { offer: null, plan: null }
+      : await planView(this.db, order, event);
     return {
       token,
       event: event.slug,
-      status: refunds.length
-        ? 'refund'
-        : order.status === 'pending' && !left
-          ? 'expired'
-          : order.status,
+      /** Paiement en plusieurs fois : conditions proposées avant de payer, puis où il en est. */
+      offer,
+      plan,
+      status:
+        order.status === 'plan'
+          ? 'plan'
+          : refunds.length
+            ? 'refund'
+            : order.status === 'pending' && !left
+              ? 'expired'
+              : order.status,
       /** Événement annulé : pourquoi. */
       cancelled: event.status === 'cancelled' ? event.cancelReason : null,
       /** Argent à rendre à l'acheteur, et si c'est fait. */
@@ -401,6 +416,17 @@ export class OrdersService {
       .where(eq(orders.id, orderId))
       .for('update');
     if (order.status === 'paid') return false;
+    if (!(await this.reclaim(tx, order))) return false;
+    await tx
+      .update(orders)
+      .set({ status: 'paid', paidAt: new Date() })
+      .where(eq(orders.id, orderId));
+    return true;
+  }
+
+  /** Reprend les places d'une commande dont la réservation a expiré, si elles sont encore libres. */
+  async reclaim(tx: Tx, order: typeof orders.$inferSelect): Promise<boolean> {
+    const orderId = order.id;
     // Payé trop tard, alors que d'autres ont pris les dernières places à ce tarif.
     if (!(await promoHolds(tx, order))) return false;
     if (order.status !== 'pending') {
@@ -431,10 +457,6 @@ export class OrdersService {
         return false;
       }
     }
-    await tx
-      .update(orders)
-      .set({ status: 'paid', paidAt: new Date() })
-      .where(eq(orders.id, orderId));
     return true;
   }
 

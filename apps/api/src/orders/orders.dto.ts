@@ -7,10 +7,13 @@ import {
   IsBoolean,
   IsEmail,
   IsIn,
+  IsInt,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { Email } from '../auth/auth.dto.js';
 import { METHODS, type Method } from '../payments/provider.js';
@@ -74,6 +77,14 @@ export class PayDto {
   @IsOptional()
   @IsBoolean()
   app?: boolean;
+}
+
+/** Un versement d'un paiement en plusieurs fois. */
+export class InstalmentDto extends PayDto {
+  @IsInt({ message: 'Entrez un montant en francs, sans virgule.' })
+  @Min(1, { message: 'Entrez un montant.' })
+  @Max(100_000_000)
+  amountXof: number;
 }
 
 export class FindDto {

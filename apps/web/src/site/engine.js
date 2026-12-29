@@ -6,6 +6,7 @@ import { TEXTES_VISIBLES } from '@/textes/societe';
 import { entree } from './entree.js';
 import { Hall } from './hall.js';
 import { telecharger } from './telecharger.js';
+import { brancherSuivi, choix, details, fini, suivi as suiviTranches, verse, verser } from './tranches.js';
 import { arrivee, brancherPartage, brancherPromo, codePromo, lienAgenda, lienCarte, partage, prevenir, venuDe } from './vendre.js';
 import { pied, vedette } from './vedette.js';
 
@@ -30,6 +31,7 @@ export function startSite(root, { events: data, options, order }) {
     l: `${e.venueName}, ${e.commune}`,
     p: e.ticketTypes.map((t) => t.priceXof),
     c: e.ticketTypes.map((t) => t.name),
+    fois: e.ticketTypes.map((t) => t.instalments),
     col: e.ticketTypes.map((t) => t.color),
     plan: e.plan,
     zones: e.zones,
@@ -78,7 +80,7 @@ export function startSite(root, { events: data, options, order }) {
   };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
     ville = (e) => e.l.split(', ').pop();
-  const S = { e: 0, seats: [], pay: 0, tel: '', mail: '', promo: '', end: 0, done: false, order: null };
+  const S = { e: 0, seats: [], pay: 0, tel: '', mail: '', promo: '', end: 0, done: false, order: null, tranche: false, verse: 0 };
   let page = '',
     hall = null;
   const loops = {};
@@ -1071,8 +1073,8 @@ export function startSite(root, { events: data, options, order }) {
         <button class="peek" id="peekb"><canvas id="peek"></canvas><span id="peekt">${e.libre ? 'Vue indicative' : 'Survolez un siège pour voir la scène'}</span></button>
         ${e.libre || e.ferme ? '' : `<div class="auto"><span>Choisir pour moi</span><div>${[1, 2, 3, 4].map((n) => `<button data-auto="${n}" aria-label="${n} place${n > 1 ? 's' : ''}">${n}</button>`).join('')}</div></div>`}${
           e.libre && !e.ferme
-            ? `<ul class="quantites">${e.c.map((c, i) => `<li><i style="background:${e.col[i]}"></i><span><b>${esc(c)}</b><span>${F(e.p[i])}</span><small data-reste="${i}"></small></span><button data-moins="${i}" aria-label="Retirer une place ${esc(c)}">−</button><output data-nb="${i}" aria-label="Places ${esc(c)}">0</output><button data-plus="${i}" aria-label="Ajouter une place ${esc(c)}">+</button></li>`).join('')}</ul>`
-            : `<ul class="key">${e.c.map((c, i) => `<li><i style="background:${e.col[i]}"></i>${esc(c)}<b>${F(e.p[i])}</b></li>`).join('')}</ul>`
+            ? `<ul class="quantites">${e.c.map((c, i) => `<li><i style="background:${e.col[i]}"></i><span><b>${esc(c)}</b><span>${F(e.p[i])}${e.fois[i] ? ', en plusieurs fois possible' : ''}</span><small data-reste="${i}"></small></span><button data-moins="${i}" aria-label="Retirer une place ${esc(c)}">−</button><output data-nb="${i}" aria-label="Places ${esc(c)}">0</output><button data-plus="${i}" aria-label="Ajouter une place ${esc(c)}">+</button></li>`).join('')}</ul>`
+            : `<ul class="key">${e.c.map((c, i) => `<li><i style="background:${e.col[i]}"></i><span>${esc(c)}${e.fois[i] ? '<small>Payable en plusieurs fois</small>' : ''}</span><b>${F(e.p[i])}</b></li>`).join('')}</ul>`
         }<ul id="sel"></ul><div id="sum"></div><button class="btn or" id="topay" data-go="paiement"></button></aside>`;
       V = view($('#plan'), { pad: true, labels: true, intro: true, cy: 0.54, sel: () => S.seats });
       mini = view($('#peek'), { sel: () => S.seats });
@@ -1100,6 +1102,8 @@ export function startSite(root, { events: data, options, order }) {
           'Cet événement est annulé',
           `${esc(o.cancelled)} ${rendu || 'Vos billets ne sont plus valables, et vous n’aviez rien payé.'}`,
         );
+      const arret = fini(o, F);
+      if (arret) return message(...arret);
       if (o.refund?.done) return message('Vous êtes remboursé', rendu);
       if (o.status === 'refund')
         return message(
@@ -1108,7 +1112,9 @@ export function startSite(root, { events: data, options, order }) {
         );
       const reference = new URLSearchParams(location.search).get('reference');
       if (reference) return verifie(reference);
-      if (o.status !== 'pending')
+      const enCours = o.status === 'plan',
+        tranche = enCours || (S.tranche && !!o.offer);
+      if (!enCours && o.status !== 'pending')
         return message(
           'Le temps est écoulé',
           'Vos places ont été remises en vente. Vous pouvez en choisir d’autres.',
@@ -1117,9 +1123,20 @@ export function startSite(root, { events: data, options, order }) {
       const gratuit = !o.totalXof;
       if (!PAY[S.pay]) S.pay = 0;
       $('#paiement').innerHTML =
-        `<form id="payform"><p class="hold">Places gardées pendant <b id="clock"></b></p><h1 class="somme">${[...F(o.totalXof)].map((c, i) => `<i style="--n:${i}">${c}</i>`).join('')}</h1><div class="methods" role="radiogroup" aria-label="Moyen de paiement">${gratuit ? '' : PAY.map(([n, c, k], i) => `<label style="--c:${c};--k:${k}"><input type="radio" name="pay" id="pay${i}" value="${i}" ${i === S.pay ? 'checked' : ''}>${WAYS[i].showLabel === false ? `${mark(WAYS[i])}<span class="vh">${n}</span>` : `<span>${n}</span>`}</label>`).join('')}</div>
-        <div class="ligne"><label class="tel mail" for="mail"><span>${o.seats.length > 1 ? 'E-mail pour recevoir vos billets' : 'E-mail pour recevoir votre billet'}${o.emailRequired ? '' : ' (facultatif)'}</span><input id="mail" type="email" autocomplete="email" maxlength="200" placeholder="nom@exemple.com" value="${esc(S.mail)}" ${o.emailRequired ? 'required' : ''}><small>Il sert aussi à les retrouver si vous changez de téléphone.</small></label><label class="tel" for="tel"><span>${gratuit ? 'Votre numéro' : 'Numéro Mobile Money'}</span><input id="tel" inputmode="tel" autocomplete="off" placeholder="07 00 00 00 00" value="${esc(S.tel)}"></label><p class="cardnote" hidden>Vous passerez par une page bancaire sécurisée.</p><button class="btn">${gratuit ? 'Confirmer' : 'Payer'}</button></div><p class="demo" role="status"></p>${TEXTES_VISIBLES ? `<p class="demo">En ${gratuit ? 'confirmant' : 'payant'}, vous acceptez les <a href="/conditions-de-vente" target="_blank">conditions de vente</a>.</p>` : ''}</form>
-        <div class="recap"><div>${cover(S.e, 'vt')}</div><ul><li><b>${esc(e.n)}</b></li>${o.seats.map((s) => `<li><span>${placeDe(s)}</span><span>${F(s.fullXof ?? s.priceXof)}</span></li>`).join('')}<li><span>Frais de commande</span><span>${F(o.feeXof)}</span></li></ul>${codePromo(o, F)}</div>`;
+        `<form id="payform">${enCours ? suiviTranches(o, o.seats.map(placeDe).join(' ; '), F) : `<p class="hold">Places gardées pendant <b id="clock"></b></p><h1 class="somme">${[...F(o.totalXof)].map((c, i) => `<i style="--n:${i}">${c}</i>`).join('')}</h1>${choix(o, tranche, S.verse, F)}`}<div class="methods" role="radiogroup" aria-label="Moyen de paiement">${gratuit ? '' : PAY.map(([n, c, k], i) => `<label style="--c:${c};--k:${k}"><input type="radio" name="pay" id="pay${i}" value="${i}" ${i === S.pay ? 'checked' : ''}>${WAYS[i].showLabel === false ? `${mark(WAYS[i])}<span class="vh">${n}</span>` : `<span>${n}</span>`}</label>`).join('')}</div>
+        <div class="ligne">${enCours ? verser(o, S.verse, F) : `<label class="tel mail" for="mail"><span>${o.seats.length > 1 ? 'E-mail pour recevoir vos billets' : 'E-mail pour recevoir votre billet'}${o.emailRequired || tranche ? '' : ' (facultatif)'}</span><input id="mail" type="email" autocomplete="email" maxlength="200" placeholder="nom@exemple.com" value="${esc(S.mail)}" ${o.emailRequired || tranche ? 'required' : ''}><small>${tranche ? 'Vous y recevrez aussi le suivi de vos versements.' : 'Il sert aussi à les retrouver si vous changez de téléphone.'}</small></label>`}<label class="tel" for="tel"><span>${gratuit ? 'Votre numéro' : 'Numéro Mobile Money'}</span><input id="tel" inputmode="tel" autocomplete="off" placeholder="07 00 00 00 00" value="${esc(S.tel)}"></label><p class="cardnote" hidden>Vous passerez par une page bancaire sécurisée.</p><button class="btn">${gratuit ? 'Confirmer' : tranche ? 'Verser' : 'Payer'}</button></div><p class="demo" role="status"></p>${TEXTES_VISIBLES ? `<p class="demo">En ${gratuit ? 'confirmant' : 'payant'}, vous acceptez les <a href="/conditions-de-vente" target="_blank">conditions de vente</a>.</p>` : ''}${enCours ? details(o, F) : ''}</form>
+        <div class="recap"><div>${cover(S.e, 'vt')}</div><ul><li><b>${esc(e.n)}</b></li>${o.seats.map((s) => `<li><span>${placeDe(s)}</span><span>${F(s.fullXof ?? s.priceXof)}</span></li>`).join('')}<li><span>Frais de commande</span><span>${F(o.feeXof)}</span></li></ul>${enCours ? '' : codePromo(o, F)}</div>`;
+      if (enCours)
+        brancherSuivi($('#paiement'), o, (n, erreur) => {
+          if (page !== 'paiement' || S.order?.token !== o.token) return;
+          if (n) commande(n);
+          S.verse = 0;
+          swap(() => pages.paiement(erreur));
+        });
+      if ($('#verse'))
+        $('#verse').oninput = (x) => {
+          S.verse = Number(x.target.value.replace(/\D/g, '')) || 0;
+        };
       brancherPromo($('#promo'), o.token, (n) => {
         S.promo = n.promo ?? '';
         commande(n);
@@ -1153,7 +1170,17 @@ export function startSite(root, { events: data, options, order }) {
       };
       sync();
       if (erreur) dire(erreur, true);
+      // Le choix est fait : la prochaine commande repart sur « en une fois ».
+      if (enCours) S.tranche = false;
       $('#payform').onchange = (x) => {
+        if (x.target.name === 'facon') {
+          S.tranche = x.target.value === 'plusieurs';
+          S.verse = 0;
+          return swap(() => {
+            pages.paiement();
+            $('[name=facon]:checked')?.focus();
+          });
+        }
         if (x.target.name === 'pay') {
           S.pay = +x.target.value;
           sync();
@@ -1164,9 +1191,10 @@ export function startSite(root, { events: data, options, order }) {
         S.tel = x.target.value;
         save();
       };
-      $('#mail').oninput = (x) => {
-        S.mail = x.target.value;
-      };
+      if ($('#mail'))
+        $('#mail').oninput = (x) => {
+          S.mail = x.target.value;
+        };
       $('#payform').onsubmit = (x) => {
         x.preventDefault();
         payer();
@@ -1412,7 +1440,7 @@ export function startSite(root, { events: data, options, order }) {
       );
     } else S.seats = laSalle().S.filter((s) => ids.includes(s.id));
     occupe(laSalle());
-    if (S.done)
+    if (S.done || o.status === 'plan')
       try {
         localStorage.setItem('8t-billet', o.token);
       } catch {}
@@ -1441,6 +1469,8 @@ export function startSite(root, { events: data, options, order }) {
       b.textContent = 'Un instant…';
     }
     try {
+      S.tranche = false;
+      S.verse = 0;
       let n = await send('/orders', 'POST', { event: e.slug, seats: ids, replaces: o?.token, from: venuDe(e.slug) });
       // Il change de places : son code promo le suit, s'il vaut encore.
       if (S.promo && n.promos) n = await send(`/orders/${n.token}/promo`, 'POST', { code: S.promo }).catch(() => n);
@@ -1459,13 +1489,18 @@ export function startSite(root, { events: data, options, order }) {
   }
   async function payer() {
     const o = S.order,
-      m = o.totalXof ? WAYS[S.pay] : { code: 'orange' };
+      m = o.totalXof ? WAYS[S.pay] : { code: 'orange' },
+      enCours = o.status === 'plan',
+      somme = enCours || (S.tranche && o.offer) ? verse($('#payform')) : 0;
+    S.verse = somme;
     wait(
       'Ouverture du paiement',
       o.totalXof ? `Vous allez payer avec ${m.name}.` : 'Nous préparons vos billets.',
+      somme || undefined,
     );
     try {
-      const { url } = await send(`/orders/${o.token}/pay`, 'POST', {
+      const { url } = await send(`/orders/${o.token}/${somme ? 'instalments' : 'pay'}`, 'POST', {
+        ...(somme && { amountXof: somme }),
         method: m.code,
         phone: m.code === 'card' ? undefined : S.tel || undefined,
         email: S.mail.trim() || undefined,
@@ -1474,6 +1509,11 @@ export function startSite(root, { events: data, options, order }) {
       commande(await send(`/orders/${o.token}`, 'GET'));
       swap(bought);
     } catch (err) {
+      // Places changées, date passée, complet : la page montre où en est vraiment la commande.
+      if (enCours) {
+        const n = await send(`/orders/${o.token}`, 'GET').catch(() => null);
+        if (n && S.order?.token === n.token) commande(n);
+      }
       if (page === 'paiement') pages.paiement(err.message);
     }
   }
@@ -1481,16 +1521,16 @@ export function startSite(root, { events: data, options, order }) {
   async function verifie(reference) {
     const { token } = S.order,
       ici = () => page === 'paiement' && location.pathname.includes(token) && !stopper.signal.aborted;
-    wait('Vérification du paiement', 'Cela prend quelques secondes.');
+    wait('Vérification du paiement', 'Cela prend quelques secondes.', S.verse || undefined);
     for (let i = 0; ici(); i++) {
       const o = await send(`/orders/${token}/confirm`, 'POST', { reference }).catch(() => null);
       if (!ici()) return;
-      if (o && (o.failed || o.status === 'paid' || o.status === 'refund')) {
+      if (o && (o.failed || o.received || o.status === 'paid' || o.status === 'refund')) {
         history.replaceState(null, '', url('paiement'));
         commande(o);
         return swap(() =>
           pages.paiement(
-            o.failed && o.status === 'pending' ? 'Le paiement n’a pas abouti. Vous pouvez réessayer.' : '',
+            o.failed && ['pending', 'plan'].includes(o.status) ? 'Le paiement n’a pas abouti. Vous pouvez réessayer.' : '',
           ),
         );
       }
@@ -1504,9 +1544,9 @@ export function startSite(root, { events: data, options, order }) {
     $('#paiement').innerHTML =
       `<div class="wait"><h1>${titre}</h1><p>${texte}</p><button class="btn or" ${choisir ? 'data-go="places"' : 'data-home'}>${choisir ? 'Choisir d’autres places' : 'Voir les événements'}</button></div>`;
   }
-  function wait(titre, texte) {
+  function wait(titre, texte, somme = S.order.totalXof) {
     $('#paiement').innerHTML =
-      `<div class="wait" role="status"><div class="orb">${Array.from({ length: 48 }, (_, i) => `<i style="--a:${i * 7.5}deg;--n:${i}"></i>`).join('')}<b>${F(S.order.totalXof)}</b></div><h1>${titre}</h1><p>${texte}</p></div>`;
+      `<div class="wait" role="status"><div class="orb">${Array.from({ length: 48 }, (_, i) => `<i style="--a:${i * 7.5}deg;--n:${i}"></i>`).join('')}<b>${F(somme)}</b></div><h1>${titre}</h1><p>${texte}</p></div>`;
   }
   /** Boutons Apple et Google Wallet, selon l'appareil et ce que le serveur sait faire. */
   async function portefeuilles() {

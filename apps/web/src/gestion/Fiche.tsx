@@ -17,6 +17,8 @@ import { Reductions } from './Reductions';
 import { ProtectionBillets } from './ProtectionBillets';
 import { ReglagesPapier, ReglagesPortes } from './ReglagesPlaces';
 import { Report } from './Report';
+import { Tranches } from './Tranches';
+import type { TranchesEvenement } from './types-tranches';
 import { moment, Rayons, rayons, Resume, Situation } from './Taches';
 import { Une } from './Une';
 import { Vente } from './Vente';
@@ -27,7 +29,7 @@ import { Chiffre, Etat, Groupe, Rangee, Remplissage, Titre } from './ui';
  * En ligne, une phrase dit où il en est, puis chaque chose à faire a sa propre page (`onglet`).
  * `email`, `defaultRate`, `freeGeneral` et `promosGeneral` : réglages généraux, donnés au super admin seulement. `agents` : nombre de personnes qui peuvent scanner.
  */
-export function Fiche({ event: e, halls, owner, direct = false, base, email, defaultRate, freeGeneral, promosGeneral, protection, onglet, lecture = false, bilan, agents, now }: { event: ManagedEvent; halls: Venue[]; owner: boolean; direct?: boolean; base: string; email?: boolean; defaultRate?: number; freeGeneral?: number; promosGeneral?: boolean; protection?: Protection; onglet?: string; lecture?: boolean; bilan?: EventSummary; agents?: number; now: number }) {
+export function Fiche({ event: e, halls, owner, direct = false, base, email, defaultRate, freeGeneral, promosGeneral, protection, onglet, lecture = false, bilan, agents, now, tranches }: { tranches?: TranchesEvenement; event: ManagedEvent; halls: Venue[]; owner: boolean; direct?: boolean; base: string; email?: boolean; defaultRate?: number; freeGeneral?: number; promosGeneral?: boolean; protection?: Protection; onglet?: string; lecture?: boolean; bilan?: EventSummary; agents?: number; now: number }) {
   const sa = email !== undefined;
   const editable = owner && (e.status === 'draft' || e.status === 'rejected');
   // Absent quand on regarde en assistant : le serveur ne l'envoie pas.
@@ -61,13 +63,14 @@ export function Fiche({ event: e, halls, owner, direct = false, base, email, def
       <>
         <Titre titre={tache.nom} retour={[chemin, `Retour à « ${e.title} »`]} />
         <div className="tache">
-          {sa && !owner && ['partage', 'promo', 'invites', 'papier'].includes(tache.cle) && (
+          {sa && !owner && ['partage', 'promo', 'tranches', 'invites', 'papier'].includes(tache.cle) && (
             <p className="avis">
               Cet événement appartient à <b>{e.organization}</b>. Ce que vous faites ici est noté dans son historique, au nom de 8Tickets.
             </p>
           )}
           {tache.cle === 'partage' && <Promotion event={e} argent={argent} vue="partage" />}
           {tache.cle === 'promo' && <Promotion event={e} argent={argent} vue="promo" createur={owner} />}
+          {tache.cle === 'tranches' && tranches && <Tranches key={JSON.stringify(tranches.rules)} id={e.id} donnees={tranches} sa={sa} />}
           {tache.cle === 'vente' && (
             <Groupe titre="Vente" note="Les billets déjà vendus restent valables, que la vente soit ouverte ou non.">
               <Vente key={`${e.salesOpen}${e.salesOpenAt}`} id={e.id} open={e.salesOpen} opensAt={e.salesOpenAt} owner={owner} />

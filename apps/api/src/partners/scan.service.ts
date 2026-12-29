@@ -4,15 +4,29 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
-import { and, asc, eq, exists, or } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gt,
+  gte,
+  isNull,
+  lt,
+  or,
+  sql,
+} from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { DB, type Database } from '../db/db.module.js';
-import { events, partnerEvents, partners } from '../db/schema.js';
+import { events, partnerEvents, partners, partnerScans } from '../db/schema.js';
 import { GateService, opening, type ScanResult } from '../gate/gate.service.js';
 import { digest } from './key.js';
-import type { PartnerScanDto } from './partners.dto.js';
+import type { PartnerScanDto, PartnerScansQuery } from './partners.dto.js';
 
 const hour = (d: Date) => d.toISOString().slice(11, 16).replace(':', ' h ');
 
@@ -23,7 +37,13 @@ export interface Answer {
   place?: string;
   categorie?: string;
   essai?: true;
+  /** Numéro du scan dans l'historique. */
+  scan?: string;
 }
+
+/** Une demande renvoyée après une coupure n'apparaît qu'une fois. */
+const REPLAY_MS = 60_000;
+const DAY = 86_400_000;
 
 /** Nos décisions, avec des mots que l'agent peut lire tels quels. */
 const say = (r: ScanResult): Answer => {
@@ -95,12 +115,14 @@ const TESTS: Record<string, Omit<ScanResult, 'id'>> = {
 /** La seule porte ouverte aux partenaires : « ce billet peut-il entrer ? ». */
 @Injectable()
 export class PartnerScanService {
+  private readonly log = new Logger('Scans des partenaires');
   constructor(
     @Inject(DB) private readonly db: Database,
     private readonly gates: GateService,
   ) {}
 
-  async scan(header: string | undefined, dto: PartnerScanDto): Promise<Answer> {
+  /** Le partenaire qui tient cette clé. */
+  private async who(header: string | undefined) {
     const key = /^Bearer (8t_[\w-]{43})$/i.exec(header?.trim() ?? '')?.[1];
     const [partner] = key
       ? await this.db
@@ -114,6 +136,11 @@ export class PartnerScanService {
       );
     if (partner.blockedAt)
       throw new ForbiddenException('Cet accès est coupé. Écrivez à 8Tickets.');
+    return partner;
+  }
+
+  async scan(header: string | undefined, dto: PartnerScanDto): Promise<Answer> {
+    const partner = await this.who(header);
     if (dto.essai) {
       const test = TESTS[dto.code];
       return test
@@ -131,20 +158,139 @@ export class PartnerScanService {
       .set({ lastUsedAt: new Date() })
       .where(eq(partners.id, partner.id));
     const event = await this.event(partner, dto.evenement);
-    if (!event)
-      return {
-        entrer: false,
-        raison: 'pas_ouvert',
-        message: 'Aucun contrôle n’est ouvert en ce moment pour votre accès.',
-      };
-    return say(
-      await this.gates.partnerScan(
-        event.id,
-        partner,
-        dto.code,
-        dto.id && uuidOf(partner.id, dto.id, dto.code),
-      ),
+    const answer: Answer = event
+      ? say(
+          await this.gates.partnerScan(
+            event.id,
+            partner,
+            dto.code,
+            dto.id && uuidOf(partner.id, dto.id, dto.code),
+          ),
+        )
+      : {
+          entrer: false,
+          raison: 'pas_ouvert',
+          message: 'Aucun contrôle n’est ouvert en ce moment pour votre accès.',
+        };
+    return this.keep(partner.id, event?.id ?? null, dto, answer);
+  }
+
+  /** Garde le scan. S'il ne peut pas l'être, la porte répond quand même. */
+  private async keep(
+    partnerId: string,
+    eventId: string | null,
+    dto: PartnerScanDto,
+    answer: Answer,
+  ): Promise<Answer> {
+    const row = {
+      partnerId,
+      eventId,
+      ref: dto.id ?? null,
+      accepted: answer.entrer,
+      reason: answer.raison,
+      message: answer.message,
+      seat: answer.place ?? null,
+      category: answer.categorie ?? null,
+      data: dto.data ?? null,
+    };
+    try {
+      const [seen] = dto.id
+        ? await this.db
+            .select({ id: partnerScans.id })
+            .from(partnerScans)
+            .where(
+              and(
+                eq(partnerScans.partnerId, partnerId),
+                eq(partnerScans.ref, dto.id),
+                eq(partnerScans.reason, row.reason),
+                row.seat
+                  ? eq(partnerScans.seat, row.seat)
+                  : isNull(partnerScans.seat),
+                gt(partnerScans.createdAt, new Date(Date.now() - REPLAY_MS)),
+              ),
+            )
+            .limit(1)
+        : [];
+      if (seen) return { ...answer, scan: seen.id };
+      const [made] = await this.db
+        .insert(partnerScans)
+        .values(row)
+        .returning({ id: partnerScans.id });
+      return { ...answer, scan: made.id };
+    } catch (e) {
+      this.log.error(`Scan non gardé : ${String(e)}`);
+      return answer;
+    }
+  }
+
+  /** Les scans de ce partenaire, et seulement les siens, du plus récent au plus ancien. */
+  async history(header: string | undefined, f: PartnerScansQuery) {
+    const partner = await this.who(header);
+    const page = f.page ?? 1;
+    const size = f.parPage ?? 50;
+    const from = f.du && dateOf(f.du, '« du »');
+    const to = f.au && dateOf(f.au, '« au »');
+    const where = and(
+      eq(partnerScans.partnerId, partner.id),
+      f.evenement ? eq(events.slug, f.evenement) : undefined,
+      f.entrer ? eq(partnerScans.accepted, f.entrer === 'true') : undefined,
+      f.raison ? eq(partnerScans.reason, f.raison) : undefined,
+      f.categorie ? eq(partnerScans.category, f.categorie) : undefined,
+      f.id ? eq(partnerScans.ref, f.id) : undefined,
+      from ? gte(partnerScans.createdAt, from) : undefined,
+      // Un jour seul compte en entier.
+      to
+        ? lt(
+            partnerScans.createdAt,
+            f.au!.length === 10 ? new Date(to.getTime() + DAY) : to,
+          )
+        : undefined,
+      f.data !== undefined
+        ? sql`${partnerScans.data} @> ${JSON.stringify(f.data)}::jsonb`
+        : undefined,
     );
+    const [rows, [n]] = await Promise.all([
+      this.db
+        .select({ s: partnerScans, slug: events.slug, title: events.title })
+        .from(partnerScans)
+        .leftJoin(events, eq(events.id, partnerScans.eventId))
+        .where(where)
+        .orderBy(desc(partnerScans.createdAt), desc(partnerScans.id))
+        .limit(size)
+        .offset((page - 1) * size),
+      this.db
+        .select({
+          total: count(),
+          entres:
+            sql<number>`count(*) filter (where ${partnerScans.accepted})`.mapWith(
+              Number,
+            ),
+        })
+        .from(partnerScans)
+        .leftJoin(events, eq(events.id, partnerScans.eventId))
+        .where(where),
+    ]);
+    return {
+      total: n.total,
+      entres: n.entres,
+      refuses: n.total - n.entres,
+      page,
+      parPage: size,
+      pages: Math.max(1, Math.ceil(n.total / size)),
+      scans: rows.map(({ s, slug, title }) => ({
+        scan: s.id,
+        id: s.ref,
+        date: s.createdAt,
+        evenement: slug,
+        titre: title,
+        entrer: s.accepted,
+        raison: s.reason,
+        message: s.message,
+        place: s.seat,
+        categorie: s.category,
+        data: s.data,
+      })),
+    };
   }
 
   /** L'événement demandé, sinon le seul qui est ouvert. */
@@ -200,6 +346,15 @@ export class PartnerScanService {
     return open[0];
   }
 }
+
+const dateOf = (text: string, name: string) => {
+  // Sans fuseau, c'est l'heure d'Abidjan, donc UTC.
+  const zoned = /T.*(Z|[+-]\d\d:\d\d)$/.test(text);
+  const d = new Date(text.length > 10 && !zoned ? `${text}Z` : text);
+  if (Number.isNaN(d.getTime()))
+    throw new BadRequestException(`${name} n’est pas une date valable.`);
+  return d;
+};
 
 /** Même partenaire, même numéro, même billet : même identifiant chez nous. */
 const uuidOf = (...parts: string[]) => {

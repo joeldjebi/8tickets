@@ -16,6 +16,7 @@ import {
   ticketTypes,
   venues,
 } from '../db/schema.js';
+import { describe, type Rules } from '../instalments/rules.js';
 import { METHODS } from '../payments/provider.js';
 
 export type Topic =
@@ -198,6 +199,17 @@ export class AuditService {
         'Billets sans commission',
         e.freeMax === null ? 'Plafond général' : `${e.freeMax} au plus`,
       ],
+      ...types.map((t): [string, string] => [
+        `Plusieurs fois « ${t.name} »`,
+        t.instalments === 'reserved'
+          ? 'Avec place gardée'
+          : t.instalments === 'free'
+            ? 'Sans réservation'
+            : 'Non',
+      ]),
+      ...(e.instalmentRules
+        ? describe(e.instalmentRules)
+        : [['Paiement en plusieurs fois', 'Règles générales']]),
       ['Réductions', yes(e.promosAllowed, 'Autorisées', 'Interdites')],
       ['E-mail du client', yes(e.emailRequired, 'Obligatoire', 'Facultatif')],
       ['Billets', yes(e.secured, 'Renforcés', 'Classiques')],
@@ -236,7 +248,7 @@ export class AuditService {
     }
     for (const c of cuts)
       values.set(`${name(c.method)} chez ${c.provider}`, act(c.enabled));
-    for (const { key, enabled, value } of keys) {
+    for (const { key, enabled, value, data } of keys) {
       if (key === 'commission_bp')
         values.set('Commission par défaut', percent(value));
       else if (key === 'free_max')
@@ -245,6 +257,8 @@ export class AuditService {
         values.set('Réductions', enabled ? 'Autorisées' : 'Interdites');
       else if (key === 'email_required')
         values.set('E-mail du client', enabled ? 'Obligatoire' : 'Facultatif');
+      else if (key === 'instalments' && data)
+        for (const [what, v] of describe(data as Rules)) values.set(what, v);
       else if (key === 'ticket_security') {
         values.set('Billets', enabled ? 'Renforcés' : 'Classiques');
         values.set('QR code affiché', `${value ?? 6} h avant les portes`);

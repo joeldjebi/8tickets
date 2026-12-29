@@ -32,6 +32,7 @@ import {
   CreateOrderDto,
   FindDto,
   FoundDto,
+  InstalmentDto,
   PayDto,
 } from '../orders/orders.dto.js';
 import { OrdersService } from '../orders/orders.service.js';
@@ -115,6 +116,27 @@ export class OrdersController {
   @Post('orders/:token/pay')
   pay(@Param('token') token: string, @Body() dto: PayDto) {
     return this.payments.start(token, dto);
+  }
+
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('orders/:token/instalments')
+  instalment(@Param('token') token: string, @Body() dto: InstalmentDto) {
+    return this.payments.startInstalment(token, dto);
+  }
+
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('orders/:token/instalments/quit')
+  quit(@Param('token') token: string) {
+    return this.payments.quitPlan(token);
+  }
+
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('orders/:token/instalments/keep')
+  keep(@Param('token') token: string) {
+    return this.payments.keepPlan(token);
   }
 
   @Throttle({ default: { limit: 120, ttl: 60_000 } })

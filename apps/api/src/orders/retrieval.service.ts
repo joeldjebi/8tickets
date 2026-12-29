@@ -7,7 +7,18 @@ import {
 } from '@nestjs/common';
 import { Mailer } from '@nestjs/mail';
 import { isEmail } from 'class-validator';
-import { and, asc, count, desc, eq, gt, lt, sql, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  lt,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { DB, type Database } from '../db/db.module.js';
 import {
@@ -134,7 +145,7 @@ export class RetrievalService {
       .select({ order: orders, event: events })
       .from(orders)
       .innerJoin(events, eq(events.id, orders.eventId))
-      .where(and(who, eq(orders.status, 'paid'), COMING()))
+      .where(and(who, inArray(orders.status, ['paid', 'plan']), COMING()))
       .orderBy(desc(orders.paidAt), asc(orders.id))
       .limit(20);
   }

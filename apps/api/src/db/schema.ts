@@ -18,6 +18,7 @@ import {
   unique,
 } from 'drizzle-orm/pg-core';
 import type { Papier, Plan, PorteEvenement, Zones } from '../halls/plan.js';
+import type { Cause, Mode, Rules } from '../instalments/rules.js';
 
 const createdAt = () =>
   timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -229,6 +230,8 @@ export const events = pgTable(
     freeMax: integer('free_max'),
     /** L'organisateur peut-il faire des réductions ? Vide, le réglage général s'applique. */
     promosAllowed: boolean('promos_allowed'),
+    /** Paiement en plusieurs fois : règles propres à l'événement ; vide, les règles générales s'appliquent. */
+    instalmentRules: jsonb('instalment_rules').$type<Rules>(),
     /** Billets renforcés (QR tournant, un seul téléphone) ; vide, le réglage général s'applique. */
     secured: boolean(),
     /** Heures entre l'apparition du QR code et l'ouverture des portes ; vide, le réglage général s'applique. */
@@ -293,6 +296,8 @@ export const ticketTypes = pgTable(
     color: text().notNull(),
     /** Calculée d'après les zones. */
     capacity: integer().notNull(),
+    /** Payable en plusieurs fois, sans ou avec place gardée ; vide : en une fois seulement. */
+    instalments: text().$type<Mode>(),
   },
   (t) => [
     uniqueIndex('ticket_types_event_position_idx').on(t.eventId, t.position),
@@ -308,6 +313,8 @@ export const orderStatus = pgEnum('order_status', [
   'cancelled',
   /** Lot de billets papier imprimés : ils ouvrent la porte, mais n'entrent dans aucun chiffre de vente en ligne. */
   'paper',
+  /** Paiement en plusieurs fois commencé : pas encore de billet. */
+  'plan',
 ]);
 export const paymentStatus = pgEnum('payment_status', [
   'pending',
@@ -390,6 +397,8 @@ export const settings = pgTable('settings', {
   enabled: boolean().notNull(),
   /** Pour les réglages qui sont un nombre (le taux de commission) ; vide pour un simple interrupteur. */
   value: integer(),
+  /** Pour les réglages qui en réunissent plusieurs (le paiement en plusieurs fois). */
+  data: jsonb(),
 });
 
 export const orderSeats = pgTable(
@@ -646,6 +655,35 @@ export const gates = pgTable(
   ],
 );
 
+/** Chaque scan d'un partenaire et la réponse donnée. Le QR code lui-même n'est jamais gardé. */
+export const partnerScans = pgTable(
+  'partner_scans',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    partnerId: uuid('partner_id')
+      .notNull()
+      .references(() => partners.id, { onDelete: 'cascade' }),
+    /** Vide : aucun contrôle n'était ouvert. */
+    eventId: uuid('event_id').references(() => events.id, {
+      onDelete: 'set null',
+    }),
+    /** Numéro choisi par le partenaire. */
+    ref: text(),
+    accepted: boolean().notNull(),
+    reason: text().notNull(),
+    message: text().notNull(),
+    seat: text(),
+    category: text(),
+    /** Ce que le partenaire veut garder avec son scan. */
+    data: jsonb(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('partner_scans_partner_idx').on(t.partnerId, t.createdAt),
+    index('partner_scans_ref_idx').on(t.partnerId, t.ref),
+  ],
+);
+
 /** Billets scannés à l'entrée, y compris les refus pour billet déjà utilisé. */
 export const checkins = pgTable(
   'checkins',
@@ -708,6 +746,10 @@ export const payments = pgTable(
     /** Reçue par notification mais pas encore vérifiée chez le prestataire. */
     unverifiedReference: text('unverified_reference'),
     amountXof: integer('amount_xof').notNull(),
+    /** Un versement d'un paiement en plusieurs fois. */
+    instalment: boolean().notNull().default(false),
+    /** Somme à rendre si ce n'est pas tout le paiement ; 0 : rien à rendre. */
+    refundXof: integer('refund_xof'),
     status: paymentStatus().notNull().default('pending'),
     createdAt: createdAt(),
     confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
@@ -722,6 +764,50 @@ export const payments = pgTable(
     ),
     index('payments_ref_idx').on(t.ref),
     index('payments_order_idx').on(t.orderId),
+  ],
+);
+
+/** Paiement en plusieurs fois d'une commande. Les règles sont celles que le client a acceptées. */
+export const instalmentPlans = pgTable(
+  'instalment_plans',
+  {
+    orderId: uuid('order_id')
+      .primaryKey()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    /** `free` : aucune place gardée. `reserved` : places gardées jusqu'à la date limite. */
+    mode: text().$type<Mode>().notNull(),
+    rules: jsonb().$type<Rules>().notNull(),
+    deadline: timestamp({ withTimezone: true }).notNull(),
+    /** Premier versement reçu ; vide, le client n'a encore rien payé. */
+    startedAt: timestamp('started_at', { withTimezone: true }),
+    paidXof: integer('paid_xof').notNull().default(0),
+    /** Mode sans réservation : places retenues le temps du dernier versement. */
+    holdUntil: timestamp('hold_until', { withTimezone: true }),
+    /** Événement reporté : le client n'a pas encore choisi entre garder et être remboursé. */
+    postponedAt: timestamp('postponed_at', { withTimezone: true }),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    /** Pourquoi il s'est arrêté ; vide s'il est allé au bout. */
+    closedAs: text('closed_as').$type<Cause>(),
+    /** À rendre au client une fois arrêté. */
+    refundXof: integer('refund_xof').notNull().default(0),
+    /** Frais du prestataire de paiement, à la charge de l'organisateur. */
+    organizerFeeXof: integer('organizer_fee_xof').notNull().default(0),
+    // ---------- Ce que le client sait déjà ----------
+    toldPaidXof: integer('told_paid_xof').notNull().default(0),
+    /** Dernier palier de places restantes annoncé, en pourcentage. */
+    toldLevel: integer('told_level').notNull().default(100),
+    stockToldAt: timestamp('stock_told_at', { withTimezone: true }),
+    /** Dernier rappel envoyé : nombre de jours avant la date limite. */
+    toldDays: integer('told_days'),
+    postponeToldAt: timestamp('postpone_told_at', { withTimezone: true }),
+    closeToldAt: timestamp('close_told_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('instalment_plans_open_idx')
+      .on(t.deadline)
+      .where(sql`${t.closedAt} is null and ${t.startedAt} is not null`),
+    check('instalment_plans_paid_positive', sql`${t.paidXof} >= 0`),
   ],
 );
 

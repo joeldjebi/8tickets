@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { Fiche } from '@/gestion/Fiche';
 import { lire, type Recherche } from '@/gestion/filtre';
+import type { TranchesEvenement } from '@/gestion/types-tranches';
 import { asUser, requireRole, type EventSummary, type ManagedEvent, type Venue } from '@/lib/api';
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Recherche }) {
@@ -14,5 +15,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const bilan = event.status === 'cancelled' && me.access !== 'assistant' ? ((await asUser<EventSummary>(`/organizer/reports/events/${event.id}`)) ?? undefined) : undefined;
   // Pour dire « ajoutez vos agents » à ceux qui peuvent le faire.
   const acces = !lecture && event.status === 'published' ? await asUser<{ gates: unknown[] }>(`/organizer/events/${event.id}/gates`) : null;
-  return <Fiche agents={acces?.gates.length} now={new Date().getTime()} lecture={lecture} bilan={bilan} onglet={(await lire(searchParams)).onglet} halls={halls} event={event} owner={!lecture} base="/organisateur/evenements" />;
+  const { onglet } = await lire(searchParams);
+  const tranches = onglet === 'tranches' ? ((await asUser<TranchesEvenement>(`/organizer/events/${event.id}/instalments`)) ?? undefined) : undefined;
+  return <Fiche tranches={tranches} agents={acces?.gates.length} now={new Date().getTime()} lecture={lecture} bilan={bilan} onglet={onglet} halls={halls} event={event} owner={!lecture} base="/organisateur/evenements" />;
 }

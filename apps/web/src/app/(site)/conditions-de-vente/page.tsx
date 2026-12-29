@@ -33,6 +33,10 @@ export default function Page() {
 
       <h2>4. Paiement</h2>
       <p>Les moyens de paiement disponibles sont affichés au moment de payer. Le paiement se termine sur la page sécurisée de notre prestataire. 8Tickets ne voit et ne garde ni votre code secret Mobile Money, ni votre numéro de carte.</p>
+      <p>
+        <b>Paiement en plusieurs fois.</b> Il est proposé pour certains billets. Le premier versement, le nombre de versements, la date limite et ce qui vous est rendu si vous arrêtez sont affichés avant de payer : ces conditions sont celles de votre commande et ne changent plus. Le billet est remis quand tout est payé.
+      </p>
+      <p>Selon l’événement, votre place est gardée jusqu’à la date limite, ou elle ne l’est pas. Dans ce deuxième cas, les billets restent en vente : s’il n’y en a plus avant votre dernier versement, vous n’avez pas de billet et vous êtes remboursé. Vous êtes aussi remboursé si vous arrêtez, si la date limite passe, ou si l’événement est annulé ou reporté, dans les conditions affichées avant le premier versement.</p>
 
       <h2>5. Billets</h2>
       <p>Chaque billet porte un QR code unique. Selon l’événement, il en existe deux sortes ; la page de vos billets indique la vôtre.</p>

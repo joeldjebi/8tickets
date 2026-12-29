@@ -29,14 +29,24 @@ import { type Column, toCsv, toXlsx } from '../common/sheet.js';
 import { DB, type Database } from '../db/db.module.js';
 import {
   events,
+  instalmentPlans,
   orders,
   paymentMethods,
   paymentProviders,
   payments,
   providerMethods,
 } from '../db/schema.js';
-import type { PayDto } from '../orders/orders.dto.js';
-import { OrdersService } from '../orders/orders.service.js';
+import {
+  drop,
+  keep,
+  openPlan,
+  prepare,
+  quit,
+  receive,
+} from '../instalments/plans.js';
+import type { Cause } from '../instalments/rules.js';
+import type { InstalmentDto, PayDto } from '../orders/orders.dto.js';
+import { backXof, OrdersService } from '../orders/orders.service.js';
 import { TicketMailService } from '../orders/ticket-mail.service.js';
 import {
   METHODS,
@@ -47,6 +57,13 @@ import {
 } from './provider.js';
 
 const DAY = 24 * 3600_000;
+export const CAUSES: Record<Cause, string> = {
+  cancelled: 'événement annulé',
+  postponed: 'événement reporté',
+  soldout: 'plus de places',
+  late: 'date limite passée',
+  quit: 'arrêté par le client',
+};
 const PRICE = 'Le prix vient de changer. Vérifiez-le, puis réessayez.';
 
 @Injectable()
@@ -282,6 +299,47 @@ export class PaymentsService
       this.mails.deliver();
       return { url: null };
     }
+    const provider = await this.providerFor(dto);
+    const order = await this.orders.startPayment(found.id, dto);
+    return this.checkout(token, order, provider, dto);
+  }
+
+  /** Un versement : le premier fige les conditions, le dernier retient les places. */
+  async startInstalment(token: string, dto: InstalmentDto) {
+    const found = await this.orders.byToken(token);
+    const provider = await this.providerFor(dto);
+    if (found.status === 'plan') {
+      await this.orders.releaseExpired();
+      await prepare(this.db, found.id, dto.amountXof);
+      // Un autre numéro peut payer ce versement : le remboursement suit le dernier donné.
+      if (dto.phone)
+        await this.db
+          .update(orders)
+          .set({ phone: dto.phone })
+          .where(eq(orders.id, found.id));
+      return this.checkout(token, found, provider, dto, dto.amountXof);
+    }
+    if (!(dto.email ?? found.email))
+      throw new BadRequestException(
+        'Entrez votre adresse e-mail : vous y suivrez vos versements.',
+      );
+    await openPlan(this.db, found.id, dto.amountXof);
+    const order = await this.orders.startPayment(found.id, dto);
+    return this.checkout(token, order, provider, dto, dto.amountXof);
+  }
+
+  /** Le client s'arrête : ses versements lui sont rendus selon les règles qu'il a acceptées. */
+  async quitPlan(token: string) {
+    await quit(this.db, token);
+    return this.orders.view(token);
+  }
+  /** Événement reporté : le client garde ses versements pour la nouvelle date. */
+  async keepPlan(token: string) {
+    await keep(this.db, token);
+    return this.orders.view(token);
+  }
+
+  private async providerFor(dto: PayDto) {
     const { methods } = await this.settings();
     const active = methods.find((m) => m.code === dto.method)?.active;
     const provider = this.providers.find((p) => p.code === active);
@@ -291,8 +349,18 @@ export class PaymentsService
       );
     if (dto.method !== 'card' && !dto.phone)
       throw new BadRequestException('Entrez votre numéro Mobile Money.');
+    return provider;
+  }
 
-    const order = await this.orders.startPayment(found.id, dto);
+  /** `instalmentXof` : le montant d'un versement ; sinon toute la commande. */
+  private async checkout(
+    token: string,
+    order: typeof orders.$inferSelect,
+    provider: PaymentProvider,
+    dto: PayDto,
+    instalmentXof?: number,
+  ) {
+    const amountXof = instalmentXof ?? order.totalXof;
     const [event] = await this.db
       .select({ title: events.title })
       .from(events)
@@ -305,7 +373,8 @@ export class PaymentsService
         provider: provider.code,
         method: dto.method,
         ref,
-        amountXof: order.totalXof,
+        amountXof,
+        instalment: instalmentXof !== undefined,
       })
       .returning();
     // Un code promo appliqué au même instant : le client ne paie jamais l'ancien prix.
@@ -314,7 +383,7 @@ export class PaymentsService
       .from(orders)
       .where(eq(orders.id, order.id))
       .for('share');
-    if (now.totalXof !== payment.amountXof) {
+    if (now.totalXof !== order.totalXof) {
       await this.db
         .update(payments)
         .set({ status: 'failed' })
@@ -324,7 +393,7 @@ export class PaymentsService
     try {
       const url = await provider.createCheckout({
         ref,
-        amountXof: order.totalXof,
+        amountXof,
         title: event.title,
         method: dto.method,
         // Depuis l'app, cette page rouvre l'app.
@@ -348,12 +417,17 @@ export class PaymentsService
   async confirm(token: string, reference: string | undefined) {
     const order = await this.orders.byToken(token);
     let failed = false;
-    if (reference && order.status !== 'paid') {
-      const list = await this.db
+    if (reference) {
+      const all = await this.db
         .select()
         .from(payments)
         .where(eq(payments.orderId, order.id))
         .orderBy(desc(payments.createdAt));
+      // Billets déjà remis : seul un paiement de plus, sans nouvelles, reste à vérifier.
+      const list =
+        order.status === 'paid'
+          ? all.filter((p) => p.status === 'pending')
+          : all;
       for (const code of new Set(list.map((p) => p.provider))) {
         const t = await this.check(code, reference);
         const payment = t && list.find((p) => p.ref === t.ref);
@@ -363,7 +437,17 @@ export class PaymentsService
         failed = t.status === 'failed';
       }
     }
-    return { ...(await this.orders.view(token)), failed };
+    /** Ce paiement est enregistré, quelle qu'en soit la suite : l'attente est finie. */
+    const received =
+      !!reference &&
+      !!(await this.db.$count(
+        payments,
+        and(
+          eq(payments.orderId, order.id),
+          eq(payments.providerReference, reference),
+        ),
+      ));
+    return { ...(await this.orders.view(token)), failed, received };
   }
 
   /** Notification du prestataire. Le contenu n'est jamais cru : il est revérifié. */
@@ -497,7 +581,15 @@ export class PaymentsService
         this.log.error(
           `Montant inattendu pour ${payment.ref} : ${t.amountXof} au lieu de ${payment.amountXof}`,
         );
-      const given = exact && (await this.orders.markPaid(tx, payment.orderId));
+      const give = () => this.orders.markPaid(tx, payment.orderId);
+      const given =
+        exact &&
+        // Deuxième paiement sur le même lien : il est en trop, même pour un versement.
+        !(payment.instalment && payment.providerReference) &&
+        (payment.instalment
+          ? await receive(tx, payment, give, (o) => this.orders.reclaim(tx, o))
+          : await give());
+      if (given && !payment.instalment) await drop(tx, payment.orderId);
       const result = {
         status: given ? ('succeeded' as const) : ('refund_due' as const),
         providerReference: reference,
@@ -512,6 +604,7 @@ export class PaymentsService
           provider: payment.provider,
           method: payment.method,
           ref: payment.ref,
+          instalment: payment.instalment,
           amountXof: t.amountXof,
         });
       else
@@ -541,7 +634,11 @@ export class PaymentsService
           provider: payments.provider,
           method: payments.method,
           reference: payments.providerReference,
-          amountXof: payments.amountXof,
+          amountXof: backXof,
+          /** Somme payée, quand on n'en rend qu'une partie. */
+          paidXof: payments.amountXof,
+          /** Versement rendu : pourquoi le paiement en plusieurs fois s'est arrêté. */
+          plan: sql<Cause | null>`case when ${payments.refundXof} is not null then ${instalmentPlans.closedAs} end`,
           confirmedAt: payments.confirmedAt,
           refundedAt: payments.refundedAt,
           refundReference: payments.refundReference,
@@ -555,6 +652,7 @@ export class PaymentsService
         .from(payments)
         .innerJoin(orders, eq(orders.id, payments.orderId))
         .innerJoin(events, eq(events.id, orders.eventId))
+        .leftJoin(instalmentPlans, eq(instalmentPlans.orderId, orders.id))
         .where(where)
         .orderBy(
           f.done ? desc(payments.refundedAt) : asc(payments.confirmedAt),
@@ -564,7 +662,7 @@ export class PaymentsService
       this.db
         .select({
           count: count(),
-          xof: sum(payments.amountXof).mapWith(Number),
+          xof: sum(backXof).mapWith(Number),
         })
         .from(payments)
         .innerJoin(orders, eq(orders.id, payments.orderId))
@@ -594,8 +692,13 @@ export class PaymentsService
         title: 'Raison',
         width: 28,
         value: (r) =>
-          r.cancelled ? 'Événement annulé' : 'Paiement en trop ou en retard',
+          r.plan
+            ? `Versements : ${CAUSES[r.plan]}`
+            : r.cancelled
+              ? 'Événement annulé'
+              : 'Paiement en trop ou en retard',
       },
+      { title: 'Somme payée', kind: 'xof', value: (r) => r.paidXof },
       { title: 'Prestataire', width: 14, value: (r) => r.provider },
       { title: 'Référence', width: 26, value: (r) => r.reference },
       {
@@ -688,7 +791,7 @@ export class PaymentsService
             what: own.length > 1 ? `${own.length} clients` : '1 client',
             before: null,
             after: `${own
-              .reduce((n, r) => n + r.amountXof, 0)
+              .reduce((n, r) => n + (r.refundXof ?? r.amountXof), 0)
               .toLocaleString('fr-FR')
               .replace(/\s/g, '\u00a0')}\u00a0F`,
           },

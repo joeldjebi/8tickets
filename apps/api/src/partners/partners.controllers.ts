@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { Public, Role, User } from '../auth/auth.guard.js';
@@ -17,6 +18,7 @@ import {
   BlockDto,
   PartnerDto,
   PartnerScanDto,
+  PartnerScansQuery,
   RevealDto,
 } from './partners.dto.js';
 import { PartnersService } from './partners.service.js';
@@ -106,7 +108,7 @@ export class PartnerLinkController {
   }
 }
 
-/** L'unique API donnée aux partenaires. La clé remplace la connexion. */
+/** Ce qui est donné aux partenaires : scanner, et relire ses scans. La clé remplace la connexion. */
 @Public()
 @Controller('partenaires')
 export class PartnerScanController {
@@ -122,5 +124,15 @@ export class PartnerScanController {
     @Body() dto: PartnerScanDto,
   ) {
     return this.scans.scan(key, dto);
+  }
+
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @Header('Cache-Control', 'no-store')
+  @Get('scans')
+  history(
+    @Headers('authorization') key: string | undefined,
+    @Query() query: PartnerScansQuery,
+  ) {
+    return this.scans.history(key, query);
   }
 }

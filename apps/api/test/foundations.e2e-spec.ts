@@ -180,8 +180,8 @@ test('un organisateur crée un événement, un administrateur le publie', async 
     .get(`/api/events/${e.slug}`)
     .expect(200);
   expect(pub.ticketTypes).toEqual([
-    { name: 'Carré or', priceXof: 30000, color: COLORS[0] },
-    { name: 'Public', priceXof: 5000, color: COLORS[1] },
+    { name: 'Carré or', priceXof: 30000, color: COLORS[0], instalments: false },
+    { name: 'Public', priceXof: 5000, color: COLORS[1], instalments: false },
   ]);
   for (const k of ['id', 'organizationId', 'reviewedBy', 'rejectionReason'])
     expect(pub).not.toHaveProperty(k);

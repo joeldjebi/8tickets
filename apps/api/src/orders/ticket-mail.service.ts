@@ -30,6 +30,7 @@ import {
   venues,
 } from '../db/schema.js';
 import { entranceOf, placeLabel } from '../halls/plan.js';
+import { backXof } from './orders.service.js';
 import { emailOf, type Holder, seatsOf } from '../passes/holder.js';
 import { protectionOf } from '../passes/protection.js';
 import { type MailedOrder, SecurityMail, TicketsMail } from '../mail/mails.js';
@@ -191,7 +192,7 @@ export class TicketMailService implements OnApplicationBootstrap {
         .returning({ id: orders.id });
       if (!mine) continue;
       const back = await this.db
-        .select({ xof: payments.amountXof })
+        .select({ xof: backXof })
         .from(payments)
         .where(
           and(

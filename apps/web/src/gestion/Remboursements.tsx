@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useAction } from './action';
 import { send } from './client';
+import { CAUSES, type Cause } from './types-tranches';
 import { francs, METHODS, nombre, petiteDate, plural, PROVIDERS } from './format';
 
 export interface Refund {
@@ -22,6 +23,10 @@ export interface Refund {
   event: string;
   /** Vrai : événement annulé. Faux : paiement en retard, en double ou inexact. */
   cancelled: boolean;
+  /** Somme versée ; `amountXof` est ce qu'il faut rendre. */
+  paidXof: number;
+  /** Paiement en plusieurs fois arrêté : pourquoi. */
+  plan: Cause | null;
 }
 export interface Refunds {
   list: Refund[];
@@ -108,7 +113,7 @@ export function Remboursements({ refunds: r, faits, defaire }: { refunds: Refund
                   </td>
                   <td className="opt">
                     <Link href={`/admin/evenements/${x.eventId}`}>{x.event}</Link>
-                    <small>{x.cancelled ? 'Événement annulé' : 'Paiement en retard, en double ou inexact'}</small>
+                    <small>{x.plan ? `En plusieurs fois : ${CAUSES[x.plan]}` : x.cancelled ? 'Événement annulé' : 'Paiement en retard, en double ou inexact'}</small>
                   </td>
                   <td className="opt">
                     {METHODS[x.method] ?? x.method}
@@ -123,6 +128,7 @@ export function Remboursements({ refunds: r, faits, defaire }: { refunds: Refund
                   </td>
                   <td className="n">
                     <b>{francs(x.amountXof)}</b>
+                    {x.paidXof !== x.amountXof && <small>sur {francs(x.paidXof)} versés</small>}
                   </td>
                   {faits && defaire && (
                     <td className="n">

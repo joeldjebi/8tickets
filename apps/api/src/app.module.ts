@@ -42,6 +42,7 @@ import {
   PartnerMail,
   PasswordChangedMail,
   PayoutMail,
+  PlanMail,
   ResetMail,
 } from './mail/mails-gestion.js';
 import { mailOptions } from './mail/mail.options.js';
@@ -90,6 +91,11 @@ import {
   PayoutsAdminController,
   PayoutsOrganizerController,
 } from './payouts/payouts.controllers.js';
+import {
+  InstalmentsAdminController,
+  InstalmentsController,
+} from './instalments/instalments.controllers.js';
+import { InstalmentsService } from './instalments/instalments.service.js';
 import { PayoutsService } from './payouts/payouts.service.js';
 import { PushController } from './push/push.controller.js';
 import { PushService } from './push/push.service.js';
@@ -168,6 +174,8 @@ import { WaitlistService } from './sell/waitlist.service.js';
     AdminReviewsController,
     SellController,
     SellPublicController,
+    InstalmentsAdminController,
+    InstalmentsController,
   ],
   providers: [
     AuthService,
@@ -213,6 +221,8 @@ import { WaitlistService } from './sell/waitlist.service.js';
     GuestsService,
     PapersService,
     WaitlistService,
+    PlanMail,
+    InstalmentsService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: SessionGuard },
     { provide: APP_INTERCEPTOR, useClass: MoneyInterceptor },

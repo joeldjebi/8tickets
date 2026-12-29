@@ -132,16 +132,21 @@ export class PayoutsService {
       select e.id, e.title, ${iso(sql`e.starts_at`)} as "startsAt",
              (e.status = 'cancelled') as cancelled, (e.starts_at <= now()) as past,
              g.id as "orgId", g.name as organization,
-             s.net as "netXof", p.paid as "paidXof", (s.net - p.paid) as "dueXof"
+             (s.net - f.fees) as "netXof", p.paid as "paidXof", (s.net - f.fees - p.paid) as "dueXof"
         from events e
         join organizations g on g.id = e.organization_id
         cross join lateral (
           select coalesce(sum(o.total_xof - o.fee_xof - o.commission_xof), 0)::float8 as net
             from orders o where o.event_id = e.id and o.status = 'paid') s
         cross join lateral (
+          -- Frais de paiement des versements rendus, quand ils sont pour l'organisateur.
+          select coalesce(sum(i.organizer_fee_xof), 0)::float8 as fees
+            from instalment_plans i join orders o on o.id = i.order_id
+           where o.event_id = e.id and i.organizer_fee_xof > 0) f
+        cross join lateral (
           select coalesce(sum(amount_xof), 0)::float8 as paid
             from payouts where event_id = e.id and cancelled_at is null) p
-       where (s.net <> 0 or p.paid <> 0)
+       where (s.net <> 0 or p.paid <> 0 or f.fees <> 0)
          and not exists (select 1 from users u where u.organization_id = g.id and u.role = 'super_admin')
          ${org ? sql`and g.id = ${org}` : sql``}
          ${event ? sql`and e.id = ${event}` : sql``}

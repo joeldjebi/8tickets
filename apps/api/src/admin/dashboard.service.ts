@@ -96,7 +96,7 @@ export class DashboardService {
       this.db
         .execute(
           sql`
-        select p.method, p.provider, count(*)::int as orders,
+        select p.method, p.provider, count(distinct o.id)::int as orders,
                coalesce(sum(p.amount_xof), 0)::float8 as "amountXof"
           from payments p join orders o on o.id = p.order_id
          where o.event_id = ${id} and o.status = 'paid' and p.status = 'succeeded'
@@ -115,11 +115,11 @@ export class DashboardService {
               and ((status in ('expired', 'cancelled') and paid_at is null) or (status = 'pending' and expires_at <= now()))) as abandoned,
           (select count(*)::int from payments p join orders o on o.id = p.order_id
               where o.event_id = ${id} and p.status = 'refund_due') as "refundCount",
-          (select coalesce(sum(p.amount_xof), 0)::float8 from payments p join orders o on o.id = p.order_id
+          (select coalesce(sum(coalesce(p.refund_xof, p.amount_xof)), 0)::float8 from payments p join orders o on o.id = p.order_id
               where o.event_id = ${id} and p.status = 'refund_due') as "refundXof",
           (select count(*)::int from payments p join orders o on o.id = p.order_id
               where o.event_id = ${id} and p.status = 'refunded') as "refundedCount",
-          (select coalesce(sum(p.amount_xof), 0)::float8 from payments p join orders o on o.id = p.order_id
+          (select coalesce(sum(coalesce(p.refund_xof, p.amount_xof)), 0)::float8 from payments p join orders o on o.id = p.order_id
               where o.event_id = ${id} and p.status = 'refunded') as "refundedXof",
           (select count(*)::int from orders where event_id = ${id} and status = 'cancelled' and paid_at is not null) as "toTell",
           (select count(*)::int from orders where event_id = ${id} and status = 'cancelled' and paid_at is not null

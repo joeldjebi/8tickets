@@ -84,19 +84,23 @@ export class DuplicateService {
               commissionBp: event.commissionBp,
               freeMax: event.freeMax,
               promosAllowed: event.promosAllowed,
+              instalmentRules: event.instalmentRules,
               secured: event.secured,
               revealHours: event.revealHours,
             })
             .returning({ id: events.id, startsAt: events.startsAt });
           await tx.insert(ticketTypes).values(
-            types.map(({ position, name, priceXof, color, capacity }) => ({
-              eventId: copy.id,
-              position,
-              name,
-              priceXof,
-              color,
-              capacity,
-            })),
+            types.map(
+              ({ position, name, priceXof, color, capacity, instalments }) => ({
+                eventId: copy.id,
+                position,
+                name,
+                priceXof,
+                color,
+                capacity,
+                instalments,
+              }),
+            ),
           );
           made.push(copy);
         }

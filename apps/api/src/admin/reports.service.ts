@@ -459,7 +459,7 @@ export class ReportsService {
             where e.organization_id = ${id} and o.status = 'paid') as "lastSaleAt",
           (select count(*)::int from payments p join orders o on o.id = p.order_id join events e on e.id = o.event_id
             where e.organization_id = ${id} and p.status = 'refund_due') as "refundCount",
-          (select coalesce(sum(p.amount_xof), 0)::float8 from payments p join orders o on o.id = p.order_id
+          (select coalesce(sum(coalesce(p.refund_xof, p.amount_xof)), 0)::float8 from payments p join orders o on o.id = p.order_id
              join events e on e.id = o.event_id
             where e.organization_id = ${id} and p.status = 'refund_due') as "refundXof"`),
     ]);

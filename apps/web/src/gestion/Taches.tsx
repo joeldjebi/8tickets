@@ -42,6 +42,7 @@ export function rayons(e: ManagedEvent, { owner, sa, admin, lecture, quand }: { 
         ...oui(vend, { cle: 'partage', icone: 'partage', nom: 'Partager l’événement', aide: 'Envoyer le lien sur WhatsApp ou Facebook' }),
         ...oui((mien || (sa && online)) && !fini, { cle: 'vente', icone: 'ventes', nom: e.salesOpen ? 'Arrêter la vente' : 'Ouvrir la vente', aide: e.salesOpen ? 'La vente est ouverte en ce moment' : 'La vente est fermée en ce moment' }),
         ...oui(vend && argent, { cle: 'promo', icone: 'reduction', nom: owner ? 'Faire une réduction' : 'Voir les réductions', aide: !e.promosOn ? '8Tickets ne le permet pas pour cet événement' : owner ? 'En francs, en pourcentage, ou 1 acheté 1 offert' : 'Les codes de l’organisateur, et les arrêter' }),
+        ...oui(vend && argent, { cle: 'tranches', icone: 'argent', nom: 'Faire payer en plusieurs fois', aide: 'Le client paie son billet petit à petit' }),
         ...oui(vend, { cle: 'invites', icone: 'cadeau', nom: 'Inviter gratuitement', aide: 'Envoyer des billets offerts par e-mail' }),
         ...oui(vend && !libre, { cle: 'papier', icone: 'papier', nom: 'Vendre sur papier', aide: 'Imprimer des billets pour un kiosque' }),
       ],

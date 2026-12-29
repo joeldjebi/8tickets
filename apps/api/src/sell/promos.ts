@@ -82,10 +82,15 @@ async function used(tx: Tx, promoId: string, except: string) {
         eq(orders.promoId, promoId),
         ne(orders.id, except),
         gt(orderSeats.discountXof, 0),
-        eq(orderSeats.active, true),
         or(
-          eq(orders.status, 'paid'),
-          and(eq(orders.status, 'pending'), gt(orders.expiresAt, new Date())),
+          // Payé en plusieurs fois : le tarif est promis, même sans place gardée.
+          eq(orders.status, 'plan'),
+          and(eq(orderSeats.active, true), eq(orders.status, 'paid')),
+          and(
+            eq(orderSeats.active, true),
+            eq(orders.status, 'pending'),
+            gt(orders.expiresAt, new Date()),
+          ),
         ),
       ),
     );

@@ -168,3 +168,24 @@ ${button(`${site}/commande/${d.token}`, 'Suivre mon remboursement')}`
     };
   }
 }
+
+/** Suivi d'un paiement en plusieurs fois : versement reçu, billets qui partent, rappel, remboursement. */
+@Injectable()
+export class PlanMail implements Mailable<{
+  title: string;
+  lines: string[];
+  button: string;
+  token: string;
+}> {
+  constructor(private readonly config: ConfigService) {}
+  render(d: { title: string; lines: string[]; button: string; token: string }) {
+    const site = this.config.getOrThrow<string>('WEB_ORIGIN');
+    return {
+      subject: d.title,
+      html: page(`<p style="margin-top:0;font-size:20px;font-weight:bold">${esc(d.title)}</p>
+${d.lines.map((l) => `<p>${esc(l)}</p>`).join('\n')}
+${button(`${site}/commande/${d.token}`, d.button)}
+<p style="${small}">Ce lien est personnel : ne transférez pas cet e-mail.</p>`),
+    };
+  }
+}

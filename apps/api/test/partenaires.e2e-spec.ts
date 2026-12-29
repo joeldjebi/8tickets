@@ -324,6 +324,7 @@ test('un partenaire scanne : entre une fois, puis refusé', async () => {
     message: 'Bienvenue',
     place: expect.any(String),
     categorie: expect.any(String),
+    scan: expect.any(String),
   });
   const { body: again } = await scan(key, { code: s.codes[0] }).expect(200);
   expect(again).toMatchObject({ entrer: false, raison: 'deja_utilise' });
@@ -568,4 +569,72 @@ test('la clé reste secrète : liste, base, historique et droits', async () => {
     })
     .expect(400);
   await close(s.event.id);
+});
+
+test('historique : filtres, données libres, et rien des autres', async () => {
+  const s = await soiree(['A1-1', 'A1-2']);
+  const { key } = await partner([s.event.id]);
+  const history = (k: string, q = '') =>
+    request(app.getHttpServer())
+      .get(`/api/partenaires/scans${q}`)
+      .set('Authorization', `Bearer ${k}`);
+  const data = { agent: 'Awa', porte: { nom: 'Nord', n: 2 } };
+  const sent = { code: s.codes[0], id: 'p2-1', data };
+  const { body: first } = await scan(key, sent).expect(200);
+  const { body: replay } = await scan(key, sent).expect(200);
+  // Renvoyé après une coupure : une seule ligne.
+  expect(replay).toEqual(first);
+  await scan(key, { code: s.codes[0], data: ['x'] }).expect(200);
+  await scan(key, { code: 'n’importe quoi' }).expect(200);
+  await scan(key, { code: 'TEST-VALIDE', essai: true, data }).expect(200);
+
+  const { body: all } = await history(key).expect(200);
+  expect(all).toMatchObject({ total: 3, entres: 1, refuses: 2, pages: 1 });
+  expect(all.scans.map((x: { raison: string }) => x.raison)).toEqual([
+    'inconnu',
+    'deja_utilise',
+    'valide',
+  ]);
+  expect(all.scans[2]).toMatchObject({
+    scan: first.scan,
+    id: 'p2-1',
+    evenement: s.event.slug,
+    entrer: true,
+    data,
+  });
+  // Le QR code ouvre la porte : il ne ressort jamais.
+  expect(JSON.stringify(all)).not.toContain(s.codes[0]);
+
+  const total = async (q: string) =>
+    (await history(key, q).expect(200)).body.total;
+  const today = new Date().toISOString().slice(0, 10);
+  const json = (v: unknown) => encodeURIComponent(JSON.stringify(v));
+  expect(await total('?entrer=false')).toBe(2);
+  expect(await total('?raison=valide&categorie=VIP')).toBe(1);
+  expect(await total(`?evenement=${s.event.slug}`)).toBe(3);
+  expect(await total('?evenement=autre')).toBe(0);
+  expect(await total('?id=p2-1')).toBe(1);
+  expect(await total(`?du=${today}&au=${today}`)).toBe(3);
+  expect(await total('?du=2099-01-01')).toBe(0);
+  expect(await total(`?data=${json({ porte: { n: 2 } })}`)).toBe(1);
+  expect(await total(`?data=${json({ agent: 'Koffi' })}`)).toBe(0);
+  const { body: page } = await history(key, '?parPage=2&page=2').expect(200);
+  expect(page).toMatchObject({ total: 3, pages: 2 });
+  expect(page.scans).toHaveLength(1);
+
+  for (const q of [
+    '?entrer=oui',
+    '?raison=x',
+    '?du=hier',
+    '?du=2026-02-45',
+    '?data={',
+    '?parPage=500',
+  ])
+    await history(key, q).expect(400);
+  await scan(key, { code: 'x', data: 'a'.repeat(10_001) }).expect(400);
+  await scan(key, { code: 'x', data: { a: '\0' } }).expect(400);
+  await scan(key, { code: 'x', id: '\0' }).expect(400);
+  await history('8t_' + 'x'.repeat(43)).expect(401);
+  const other = await partner('tous');
+  expect((await history(other.key).expect(200)).body.total).toBe(0);
 });

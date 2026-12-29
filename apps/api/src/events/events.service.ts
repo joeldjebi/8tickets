@@ -13,6 +13,7 @@ import {
   eq,
   gt,
   inArray,
+  isNull,
   ne,
   or,
   sql,
@@ -52,6 +53,8 @@ import {
 import { CoversService } from './covers.service.js';
 import type { EventDto, MoveDto, SalesDto } from './events.dto.js';
 import { saleOf } from './sale.js';
+import { closeAll, moveAll } from '../instalments/plans.js';
+import { daysUntil, deadlineOf, defaultRules } from '../instalments/rules.js';
 import { defaultPromos } from '../sell/promos.js';
 import { defaultFree, freeUsed } from '../sell/quota.js';
 import { ratesOf, toBp, toPercent } from '../orders/commission.js';
@@ -169,8 +172,17 @@ export class EventsService {
           description: dto.description,
         })
         .where(eq(events.id, id));
-      await tx.delete(ticketTypes).where(eq(ticketTypes.eventId, id));
-      await tx.insert(ticketTypes).values(hall.types(id));
+      const before = await tx
+        .delete(ticketTypes)
+        .where(eq(ticketTypes.eventId, id))
+        .returning();
+      await tx.insert(ticketTypes).values(
+        hall.types(id).map((t) => ({
+          ...t,
+          // Une catégorie gardée sous le même nom garde son paiement en plusieurs fois.
+          instalments: before.find((b) => b.name === t.name)?.instalments,
+        })),
+      );
     });
     return this.getMine(organizationId, id);
   }
@@ -378,6 +390,16 @@ export class EventsService {
         .set({ ...dates, ...place })
         .where(eq(events.id, id))
         .returning();
+      const day = (d: Date) => d.toISOString().slice(0, 10);
+      if (event.startsAt.getTime() !== done.startsAt.getTime() || place)
+        await moveAll(
+          tx,
+          done,
+          day(event.startsAt) !== day(done.startsAt) ||
+            event.venueId !== done.venueId ||
+            event.placeName !== done.placeName ||
+            event.placeCommune !== done.placeCommune,
+        );
       // Le QR code repart en attente : son arrivée sera de nouveau annoncée.
       const { revealAt } = await protectionOf(tx, done);
       if (revealAt > new Date())
@@ -432,6 +454,8 @@ export class EventsService {
           featured: false,
         })
         .where(eq(events.id, id));
+      // D'abord les paiements en plusieurs fois : ils ont leurs propres règles.
+      const plans = await closeAll(tx, id);
       const closed = await tx
         .update(orders)
         .set({ status: 'cancelled' })
@@ -457,13 +481,16 @@ export class EventsService {
           and(
             inArray(payments.orderId, mine),
             eq(payments.status, 'succeeded'),
+            // Déjà réglé avec les versements : rien à rendre dessus.
+            isNull(payments.refundXof),
           ),
         )
         .returning({ amountXof: payments.amountXof });
       return {
-        orders: closed.filter((o) => o.paidAt).length,
-        refundCount: refunds.length,
-        refundXof: refunds.reduce((n, r) => n + r.amountXof, 0),
+        orders: closed.filter((o) => o.paidAt).length + plans.count,
+        refundCount: refunds.length + plans.refundCount,
+        refundXof:
+          plans.refundXof + refunds.reduce((n, r) => n + r.amountXof, 0),
       };
     });
   }
@@ -680,11 +707,24 @@ export class EventsService {
           )
           .groupBy(orderSeats.eventId)
       : [];
+    const general = await defaultRules(this.db);
     return rows.map((e) => {
+      const rules = e.instalmentRules ?? general;
+      const open =
+        rules.allowed &&
+        daysUntil(deadlineOf(rules, e.startsAt)) >= rules.minDays;
       const room = e.ticketTypes.reduce((n, t) => n + t.capacity, 0);
       const left = room - (busy.find((b) => b.eventId === e.id)?.seats ?? 0);
       return {
         ...toPublic(e),
+        ticketTypes: e.ticketTypes.map((t) => ({
+          name: t.name,
+          priceXof: t.priceXof,
+          color: t.color,
+          /** Payable en plusieurs fois en ce moment. */
+          instalments:
+            open && !!t.instalments && t.priceXof >= rules.minPriceXof,
+        })),
         stock: left <= 0 ? 'none' : left <= room * FEW ? 'few' : 'many',
       };
     });
@@ -806,7 +846,12 @@ export class EventsService {
             ),
           )
           .limit(1);
-        if (busy)
+        const [plan] = await tx
+          .select({ id: orders.id })
+          .from(orders)
+          .where(and(eq(orders.eventId, id), eq(orders.status, 'plan')))
+          .limit(1);
+        if (busy || plan)
           throw new ConflictException(
             'Des places sont déjà vendues ou en cours d’achat : cet événement ne peut plus être retiré.',
           );
@@ -1008,9 +1053,4 @@ const toPublic = (e: Row) => ({
   featured: e.featured,
   /** Vide, sauf si l'événement est annulé. */
   cancelled: e.status === 'cancelled' ? e.cancelReason : null,
-  ticketTypes: e.ticketTypes.map(({ name, priceXof, color }) => ({
-    name,
-    priceXof,
-    color,
-  })),
 });
