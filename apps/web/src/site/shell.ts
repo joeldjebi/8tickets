@@ -11,11 +11,26 @@ const magasin = (os: 'ios' | 'android', nom: string) =>
     : `<span class="btn ap-store bientot" data-os="${os}"><small>Bientôt sur</small>${nom}</span>`;
 const PUBLIEE = !!(APP.ios || APP.android);
 
+/** Entrée des organisateurs, dans le menu : leur espace s'ils sont connectés, sinon le panneau `#organiser`. */
+const ICONE = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.5h14v3.2a2.3 2.3 0 0 0 0 4.6v3.2H3v-3.2a2.3 2.3 0 0 0 0-4.6z"/><path d="M10 7.6v4.8M7.6 10h4.8"/></svg>';
+const acces = (connecte: boolean) =>
+  connecte
+    ? `<a class="orga-m" href="/organisateur" aria-label="Mon espace">${ICONE}<span class="larg">Mon espace</span><span class="mob" aria-hidden="true">Espace</span></a>`
+    : `<a class="orga-m" href="/connexion" data-orga aria-haspopup="dialog">${ICONE}<span class="larg">Organisateur</span><span class="mob">Organiser</span></a>`;
+/** Les mots montent un par un, comme les titres de l'accueil. */
+const monte = (lignes: string[]) => {
+  let n = 0;
+  return lignes.map((l) => `<span class="lg">${l.split(' ').map((m) => `<i style="--n:${(n += 2)}">${m}</i>`).join(' ')}</span>`).join(' ');
+};
+const PANNEAU = `<dialog id="organiser" aria-labelledby="og"><div class="og-h"><div class="og-s" aria-hidden="true">${Array.from({ length: 24 }, (_, i) => `<i style="--n:${(i * 7) % 24}"></i>`).join('')}</div><button class="og-x" data-ferme aria-label="Fermer"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+ <h2 id="og">${monte(['Vous organisez', 'un événement ?'])}</h2><p>Mettez-le en ligne et vendez vos billets.</p><a class="btn or" href="/inscription" autofocus>Créer mon événement</a></div>
+ <p class="og-b">Déjà un compte ? <a href="/connexion">Se connecter</a></p></dialog>`;
+
 /**
  * HTML de la maquette C. Les liens et la fiche servent aux moteurs de recherche :
  * le moteur d'animation les remplace dès qu'il démarre.
  */
-export function shell(page: string, tous: PublicEvent[], moyens: string[], current?: PublicEvent) {
+export function shell(page: string, tous: PublicEvent[], moyens: string[], current?: PublicEvent, connecte = false) {
   const events = tous.filter((e) => !e.cancelled);
   const suite = events
     .slice(0, 4)
@@ -26,7 +41,7 @@ export function shell(page: string, tous: PublicEvent[], moyens: string[], curre
     .join('');
   const liens = events.map((e) => `<a class="vh" href="/evenement/${esc(e.slug)}">${esc(e.title)}</a>`).join('');
   const fiche = current ? `<div class="vh"><h1>${esc(current.title)}</h1><p>${esc(current.description)}</p></div>` : '';
-  return `<header><button class="logo" data-home aria-label="8Tickets, accueil"><img class="larg" src="/logo.png" alt="" width="800" height="175"><img class="mob" src="/m.png" alt="" width="200" height="200"></button><nav class="track" aria-label="Étapes, de l’achat à l’entrée"></nav></header>
+  return `<header><button class="logo" data-home aria-label="8Tickets, accueil"><img class="larg" src="/logo.png" alt="" width="800" height="175"><img class="mob" src="/m.png" alt="" width="200" height="200"></button><nav class="track" aria-label="Étapes, de l’achat à l’entrée"></nav>${acces(connecte)}</header>
 <main>
 <section id="accueil"${page === 'accueil' ? '' : ' hidden'}><h1 class="vh">8Tickets, le maestro de la billetterie en Côte d’Ivoire</h1>
  <div id="recit"><div class="stage">
@@ -68,5 +83,6 @@ export function shell(page: string, tous: PublicEvent[], moyens: string[], curre
 <section id="evenement"${page === 'evenement' ? '' : ' hidden'}>${fiche}</section><section id="places" hidden></section><section id="paiement" hidden></section>
 </main>
 <dialog id="depot" aria-labelledby="dt"><h2 id="dt">Essayez votre affiche</h2><p>L’image reste dans votre navigateur, elle n’est envoyée nulle part.</p><label class="n" for="nom">Nom de l’événement<input id="nom" maxlength="48" placeholder="Festival des Lagunes"></label><label class="zone" for="fichier"><span>Choisissez une image ou glissez-la ici</span><input id="fichier" type="file" accept="image/*"></label><p id="depmsg" role="alert"></p><button id="ferme">Fermer</button></dialog>
-<dialog id="retrouve" aria-labelledby="rt"><form novalidate></form></dialog>`;
+<dialog id="retrouve" aria-labelledby="rt"><form novalidate></form></dialog>
+${connecte ? '' : PANNEAU}`;
 }

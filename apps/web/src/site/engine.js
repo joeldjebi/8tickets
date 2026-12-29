@@ -1632,6 +1632,12 @@ export function startSite(root, { events: data, options, order }) {
   };
 
   // ---------- Dépôt d'affiche ----------
+  // Entrée des organisateurs : un clic à côté du panneau le ferme.
+  const organiser = $('#organiser');
+  if (organiser)
+    organiser.onclick = (x) => {
+      if (x.target === organiser || x.target.closest('[data-ferme]')) organiser.close();
+    };
   const dlg = $('#depot'),
     fi = $('#fichier'),
     nom = $('#nom'),
@@ -1818,7 +1824,7 @@ export function startSite(root, { events: data, options, order }) {
     'click',
     (x) => {
       const b = x.target.closest(
-        '[data-ev],[data-go],[data-rm],[data-vue],[data-auto],[data-plus],[data-moins],[data-home],[data-step],[data-f],[data-depot],[data-mur],[data-retrouver]',
+        '[data-ev],[data-go],[data-rm],[data-vue],[data-auto],[data-plus],[data-moins],[data-home],[data-step],[data-f],[data-depot],[data-mur],[data-retrouver],[data-orga]',
       );
       if (!b) return;
       if (b.tagName === 'A') {
@@ -1885,6 +1891,7 @@ export function startSite(root, { events: data, options, order }) {
         );
       } else if ('mur' in d) $('#prog').scrollIntoView({ behavior: smooth });
       else if ('retrouver' in d) retrouver();
+      else if ('orga' in d) organiser.showModal();
       else if ('depot' in d) {
         msg.textContent = '';
         dlg.showModal();

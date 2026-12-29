@@ -430,6 +430,14 @@ export async function asUser<T>(path: string): Promise<T | null> {
   return res.json();
 }
 
+/** Pour le menu du site : « Mon espace » ou « Organisateur ». Un doute, et c'est non. */
+export async function isSignedIn() {
+  const session = (await cookies()).get('session');
+  if (!session) return false;
+  const res = await fetch(`${API}/auth/me`, { cache: 'no-store', headers: { cookie: `session=${session.value}` } }).catch(() => null);
+  return !!res?.ok;
+}
+
 /** `avec` : rôles admis en plus du responsable. Le serveur vérifie la même chose. */
 export async function requireRole(role: Me['role'], ...avec: Access[]) {
   const me = await asUser<Me>('/auth/me');

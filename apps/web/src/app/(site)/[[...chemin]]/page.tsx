@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
-import { publicEvents, read, type Order, type PayOptions, type PublicEvent } from '@/lib/api';
+import { isSignedIn, publicEvents, read, type Order, type PayOptions, type PublicEvent } from '@/lib/api';
 import { shell } from '@/site/shell';
 import { Site } from '@/site/Site';
 
@@ -51,7 +51,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 }
 
 export default async function Page(props: Props) {
-  const { events, page, event, options, order } = await open(props);
+  const [{ events, page, event, options, order }, connecte] = await Promise.all([open(props), isSignedIn()]);
   if (!events.length)
     return (
       <main style={{ minHeight: '100svh', display: 'grid', placeContent: 'center', justifyItems: 'center', gap: 28, padding: 24, textAlign: 'center', background: '#E31837', color: '#fff' }}>
@@ -60,5 +60,5 @@ export default async function Page(props: Props) {
         <p style={{ fontSize: 20 }}>Les premiers événements arrivent bientôt.</p>
       </main>
     );
-  return <Site html={shell(page, events, options.methods.map((m) => m.name), event)} data={{ events, options, order }} />;
+  return <Site html={shell(page, events, options.methods.map((m) => m.name), event, connecte)} data={{ events, options, order }} />;
 }

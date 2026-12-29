@@ -31,7 +31,7 @@ Après un changement de `apps/api/src/db/schema.ts` : `yarn workspace api db:gen
 ## Adresses
 
 - `/` : site public
-- `/inscription`, `/connexion`, `/organisateur` : espace organisateur
+- `/inscription`, `/connexion`, `/organisateur` : espace organisateur. Le bouton « Organisateur » du menu y mène (« Mon espace » une fois connecté) ; il disparaît pendant le choix des places et le paiement
 - `/admin` : espace de 8Tickets. Le super admin voit tout ; les comptes `admin` sont son équipe (voir « Équipe et rôles »).
 - `/commande/<jeton>` : paiement puis billets d'un acheteur
 
