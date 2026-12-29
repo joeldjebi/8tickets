@@ -96,6 +96,16 @@ Le super admin règle un taux par défaut (`/admin/paiements`), un taux par orga
 - L'acheteur montre son billet en plein écran sur `/billet/<commande>` (bouton « Présenter à l'entrée »), aussi hors connexion une fois ouvert.
 - La caméra exige https (ou `localhost`). `public/hors-ligne.js` garde les pages `/controle/` et `/billet/` sur le téléphone.
 
+### Partenaires de scan
+
+Une structure qui a déjà son système de scan l'utilise avec une seule API (`apps/api/src/partners`), documentée pour elle sur `/partenaires` : `POST /api/partenaires/scan`, en-tête `Authorization: Bearer <clé>`, corps `{ "code": "…" }`. Les règles sont celles de nos agents (`GateService.partnerScan`) et ses entrées sont dans le suivi en direct.
+
+- Le super admin crée la structure dans `/admin/partenaires`, choisit ses événements, et peut changer ou couper sa clé.
+- L'e-mail ne contient qu'un lien, valable 48 h. La clé n'apparaît qu'après un clic.
+- En base, la clé est une empreinte (pour la reconnaître) et un texte chiffré avec `PARTNER_KEY_SECRET` (pour la réafficher contre le mot de passe du super admin). Ce secret est créé par le script de déploiement. S'il est perdu, le scan continue ; il faut changer les clés pour les revoir.
+- Les codes `TEST-…` ne répondent qu'avec `"essai": true`, qui n'enregistre rien.
+- Limite : sans Internet, l'app du partenaire ne peut pas décider.
+
 ## Billets renforcés
 
 Réglage général dans `/admin/securite` (renforcé par défaut, QR code visible 6 h avant l'ouverture des portes), que chaque événement peut remplacer. Un événement qui avait déjà des ventes est resté « Standard » : ses PDF restent valables.

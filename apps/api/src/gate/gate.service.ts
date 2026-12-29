@@ -61,6 +61,15 @@ import type {
 } from './gate.dto.js';
 
 const HOUR = 3_600_000;
+/** On entre de 6 h avant l'ouverture des portes à 24 h après le début. */
+export const opening = (e: { doorsAt: Date; startsAt: Date }) => {
+  const opensAt = new Date(e.doorsAt.getTime() - 6 * HOUR),
+    closesAt = new Date(e.startsAt.getTime() + 24 * HOUR),
+    now = new Date();
+  return { opensAt, closesAt, isOpen: opensAt <= now && now < closesAt };
+};
+/** Un partenaire peut renvoyer un scan sans réponse pendant ce temps. */
+const REPLAY = 60_000;
 /** Marge sur « depuis » : une vente ou un scan peut être enregistré un peu après son heure. */
 const OVERLAP = 60_000;
 /** Le téléphone reçoit des empreintes, jamais les codes : sa liste ne permet pas de fabriquer un billet. */
@@ -136,7 +145,14 @@ export class GateService {
       this.db
         .select()
         .from(gates)
-        .where(and(eq(gates.eventId, eventId), isNull(gates.revokedAt)))
+        .where(
+          and(
+            eq(gates.eventId, eventId),
+            isNull(gates.revokedAt),
+            // Leurs entrées sont dans les totaux, mais ils n'ont pas de lien.
+            isNull(gates.partnerId),
+          ),
+        )
         .orderBy(asc(gates.createdAt)),
       this.db
         .select({
@@ -222,7 +238,13 @@ export class GateService {
     const [{ n }] = await this.db
       .select({ n: count() })
       .from(gates)
-      .where(and(eq(gates.eventId, eventId), isNull(gates.revokedAt)));
+      .where(
+        and(
+          eq(gates.eventId, eventId),
+          isNull(gates.revokedAt),
+          isNull(gates.partnerId),
+        ),
+      );
     if (n >= 50)
       throw new BadRequestException('50 accès au maximum par événement.');
     await this.db.insert(gates).values({
@@ -241,7 +263,7 @@ export class GateService {
     await this.db
       .update(gates)
       .set({ deviceHash: null, pin: newPin(), pinAttempts: 0 })
-      .where(and(eq(gates.id, id), eq(gates.eventId, eventId)));
+      .where(this.agent(eventId, id));
     return this.list(organizationId, eventId);
   }
 
@@ -250,8 +272,17 @@ export class GateService {
     await this.db
       .update(gates)
       .set({ revokedAt: new Date() })
-      .where(and(eq(gates.id, id), eq(gates.eventId, eventId)));
+      .where(this.agent(eventId, id));
     return this.list(organizationId, eventId);
+  }
+
+  /** Un accès d'agent : ceux des partenaires se règlent chez le super admin. */
+  private agent(eventId: string, id: string) {
+    return and(
+      eq(gates.id, id),
+      eq(gates.eventId, eventId),
+      isNull(gates.partnerId),
+    );
   }
 
   private async mine(organizationId: string, id: string) {
@@ -419,6 +450,47 @@ export class GateService {
     };
   }
 
+  // ---------- Côté partenaire ----------
+  /**
+   * Un billet scanné par l'app d'un partenaire, avec les mêmes règles que nos agents.
+   * Chaque partenaire a sa porte par événement : ses entrées se voient en direct.
+   */
+  async partnerScan(
+    eventId: string,
+    partner: { id: string; name: string },
+    code: string,
+    replay?: string,
+  ) {
+    const now = new Date();
+    const [door] = await this.db
+      .insert(gates)
+      .values({
+        eventId,
+        partnerId: partner.id,
+        name: partner.name,
+        token: randomBytes(24).toString('base64url'),
+        lastSeenAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [gates.partnerId, gates.eventId],
+        set: { name: partner.name, lastSeenAt: now },
+      })
+      .returning({ token: gates.token });
+    // Un numéro déjà vu ne vaut qu'un moment : sinon, un numéro toujours identique
+    // laisserait entrer le même billet toute la soirée.
+    const [seen] = replay
+      ? await this.db.select().from(checkins).where(eq(checkins.id, replay))
+      : [];
+    const again =
+      !seen ||
+      (seen.accepted && now.getTime() - seen.createdAt.getTime() < REPLAY);
+    return this.scan(await this.enter(door.token), {
+      id: (again && replay) || randomUUID(),
+      code,
+      at: now.toISOString(),
+    });
+  }
+
   /** Annule une entrée faite par erreur : le billet peut resservir. */
   async undo(token: string, { entry, device }: UndoDto) {
     const gate = await this.lead(token, device);
@@ -568,6 +640,7 @@ export class GateService {
         pin: gates.pin,
         deviceHash: gates.deviceHash,
         lead: gates.lead,
+        partnerId: gates.partnerId,
         status: events.status,
         secured: events.secured,
         revealHours: events.revealHours,
@@ -596,21 +669,24 @@ export class GateService {
   }
 
   private async open(token: string, device?: string) {
-    const { pin, deviceHash, revealHours, ...row } = await this.find(token);
+    const { pin, deviceHash, partnerId } = await this.find(token);
+    if (partnerId) throw new NotFoundException('Cet accès n’est plus valable.');
     if (pin && !deviceHash)
       throw locked('code', 'Entrez le code personnel de cet accès.');
     if (pin && print(device ?? '') !== deviceHash)
       throw locked('ailleurs', ELSEWHERE);
-    // En dehors de ces heures, on peut s'entraîner sans rien enregistrer.
-    const opensAt = new Date(row.event.doorsAt.getTime() - 6 * HOUR),
-      closesAt = new Date(row.event.startsAt.getTime() + 24 * HOUR);
-    const isOpen = opensAt <= new Date() && new Date() < closesAt;
+    return this.enter(token);
+  }
+
+  private async enter(token: string) {
+    const { id, name, lead, event, ...rest } = await this.find(token);
     const { secured } = await protectionOf(this.db, {
-      secured: row.secured,
-      revealHours,
-      doorsAt: row.event.doorsAt,
+      secured: rest.secured,
+      revealHours: rest.revealHours,
+      doorsAt: event.doorsAt,
     });
-    return { ...row, secured, opensAt, closesAt, isOpen };
+    // En dehors de ces heures, on peut s'entraîner sans rien enregistrer.
+    return { id, name, lead, event, secured, ...opening(event) };
   }
 
   private async scan(gate: Gate, scan: ScanDto): Promise<ScanResult> {

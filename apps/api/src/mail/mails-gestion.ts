@@ -86,6 +86,30 @@ ${button(`${site}/invitation/${d.token}`, 'Créer mon accès')}
   }
 }
 
+/** Lien vers la clé d'un partenaire de scan. La clé elle-même n'est jamais écrite dans l'e-mail. */
+@Injectable()
+export class PartnerMail implements Mailable<{
+  name: string;
+  contact: string;
+  token: string;
+  hours: number;
+}> {
+  constructor(private readonly config: ConfigService) {}
+  render(d: { name: string; contact: string; token: string; hours: number }) {
+    const site = this.config.getOrThrow<string>('WEB_ORIGIN');
+    return {
+      subject: 'Votre accès pour scanner les billets 8Tickets',
+      html: page(`<p style="margin-top:0">Bonjour ${esc(d.contact)},</p>
+<p><b>${esc(d.name)}</b> peut maintenant scanner les billets 8Tickets avec sa propre application.</p>
+<p>Votre clé d’accès vous attend sur cette page :</p>
+${button(`${site}/cle-partenaire/${d.token}`, 'Voir ma clé')}
+<p>Ce lien est valable <b>${d.hours} heures</b>. Gardez la clé dans un endroit sûr : elle remplace un mot de passe.</p>
+<p>Votre développeur trouvera tout ici : <a href="${esc(`${site}/partenaires`)}">documentation et codes de test</a>.</p>
+<p style="${small}">Ne transférez pas cet e-mail. Vous n’attendiez pas cet accès ? Prévenez 8Tickets.</p>`),
+    };
+  }
+}
+
 @Injectable()
 export class PayoutMail implements Mailable<{
   name: string;

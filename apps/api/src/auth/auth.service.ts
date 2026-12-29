@@ -305,6 +305,16 @@ export class AuthService {
     return this.open(user.id);
   }
 
+  /** Redemande le mot de passe avant un geste sensible. */
+  async confirm(me: CurrentUser, password: string) {
+    const [user] = await this.db
+      .select({ passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, me.id));
+    if (!user || !(await argon2.verify(user.passwordHash, password)))
+      throw new BadRequestException('Ce mot de passe n’est pas le bon.');
+  }
+
   /** En étant connecté : l'ancien mot de passe est demandé, les autres appareils sont déconnectés. */
   async change(me: CurrentUser, dto: PasswordDto, token: string) {
     const [user] = await this.db

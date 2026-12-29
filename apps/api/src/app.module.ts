@@ -39,6 +39,7 @@ import { TicketsService } from './tickets/tickets.service.js';
 import {
   CancelledMail,
   InvitationMail,
+  PartnerMail,
   PasswordChangedMail,
   PayoutMail,
   ResetMail,
@@ -76,6 +77,13 @@ import {
   ProtectionController,
 } from './passes/passes.controller.js';
 import { PassesService } from './passes/passes.service.js';
+import {
+  PartnerLinkController,
+  PartnersController,
+  PartnerScanController,
+} from './partners/partners.controllers.js';
+import { PartnersService } from './partners/partners.service.js';
+import { PartnerScanService } from './partners/scan.service.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { FirebaseSender } from './push/firebase.sender.js';
 import {
@@ -140,6 +148,9 @@ import { WaitlistService } from './sell/waitlist.service.js';
     TicketsController,
     GatesController,
     GateController,
+    PartnersController,
+    PartnerLinkController,
+    PartnerScanController,
     PassesController,
     ProtectionController,
     PushController,
@@ -191,6 +202,9 @@ import { WaitlistService } from './sell/waitlist.service.js';
     HallsService,
     TicketsService,
     GateService,
+    PartnerMail,
+    PartnersService,
+    PartnerScanService,
     AppleWallet,
     GoogleWallet,
     WaitMail,

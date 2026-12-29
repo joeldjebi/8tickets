@@ -572,6 +572,50 @@ export const messageTargets = pgTable(
   ],
 );
 
+/** Structure qui scanne avec sa propre app, par l'API. Créée par le super admin. */
+export const partners = pgTable(
+  'partners',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    contact: text().notNull(),
+    email: text().notNull(),
+    /** Vrai : tous les événements en ligne ; sinon ceux de `partner_events`. */
+    allEvents: boolean('all_events').notNull().default(false),
+    /** Empreinte de la clé : elle suffit pour la reconnaître. */
+    keyHash: text('key_hash').notNull(),
+    /** La clé chiffrée (AES-256-GCM) avec un secret gardé hors de la base. */
+    keySealed: text('key_sealed').notNull(),
+    keyHint: text('key_hint').notNull(),
+    keyAt: timestamp('key_at', { withTimezone: true }).notNull(),
+    /** Lien envoyé par e-mail pour lire la clé, valable 48 h. */
+    linkHash: text('link_hash'),
+    linkExpiresAt: timestamp('link_expires_at', { withTimezone: true }),
+    linkOpenedAt: timestamp('link_opened_at', { withTimezone: true }),
+    sentAt: timestamp('sent_at', { withTimezone: true }),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    blockedAt: timestamp('blocked_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('partners_key_idx').on(t.keyHash),
+    uniqueIndex('partners_link_idx').on(t.linkHash),
+  ],
+);
+
+export const partnerEvents = pgTable(
+  'partner_events',
+  {
+    partnerId: uuid('partner_id')
+      .notNull()
+      .references(() => partners.id, { onDelete: 'cascade' }),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.partnerId, t.eventId] })],
+);
+
 /** Accès d'un agent à l'entrée : un lien secret par personne ou par porte, sans compte. */
 export const gates = pgTable(
   'gates',
@@ -589,6 +633,8 @@ export const gates = pgTable(
     deviceHash: text('device_hash'),
     /** Responsable : peut annuler une entrée et tenir le guichet. */
     lead: boolean().notNull().default(false),
+    /** Porte d'un partenaire : elle ne s'ouvre que par l'API, jamais par le lien. */
+    partnerId: uuid('partner_id').references(() => partners.id),
     lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
     createdAt: createdAt(),
@@ -596,6 +642,7 @@ export const gates = pgTable(
   (t) => [
     uniqueIndex('gates_token_idx').on(t.token),
     index('gates_event_idx').on(t.eventId),
+    uniqueIndex('gates_partner_idx').on(t.partnerId, t.eventId),
   ],
 );
 

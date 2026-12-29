@@ -465,6 +465,26 @@ export interface Team {
   people: { id: string; name: string; email: string; access: Access; createdAt: string | null; me: boolean }[];
   waiting: { id: string; email: string; access: Access; expiresAt: string; expired: boolean }[];
 }
+/** Structure qui scanne avec sa propre app ; sa clé n'est jamais dans la liste. */
+export interface Partner {
+  id: string;
+  name: string;
+  contact: string;
+  email: string;
+  allEvents: boolean;
+  events: string[];
+  hint: string;
+  blockedAt: string | null;
+  lastUsedAt: string | null;
+  linkUntil: string | null;
+  linkOpenedAt: string | null;
+  entered: number;
+  refused: number;
+}
+export interface Partners {
+  list: Partner[];
+  choices: { id: string; title: string; startsAt: string; organization: string }[];
+}
 export interface AuditList extends Paged {
   list: { id: string; name: string; email: string | null; staff: boolean; topic: string; action: string; changes: { what: string; before: string | null; after: string | null }[]; at: string; eventId: string | null; event: string | null; orgId: string | null; organization: string | null }[];
 }

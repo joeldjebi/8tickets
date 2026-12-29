@@ -21,6 +21,7 @@ export const adminLinks = (me: Me, waiting: number) =>
     { href: '/admin/messages', text: 'Messages', icon: 'messages' },
     { href: '/admin/paiements', text: 'Moyens de paiement', icon: 'paiements' },
     { href: '/admin/securite', text: 'Sécurité des billets', icon: 'securite' },
+    { href: '/admin/partenaires', text: 'Partenaires de scan', icon: 'scan' },
     { href: '/admin/equipe', text: 'Équipe', icon: 'equipe' },
     { href: '/admin/historique', text: 'Historique', icon: 'historique' },
   ]);
