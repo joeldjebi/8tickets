@@ -153,6 +153,17 @@ export const sessions = pgTable(
   (t) => [index('sessions_user_idx').on(t.userId)],
 );
 
+/** Réponses aux questions de création, tant que l'événement n'est pas assez complet pour exister. Une seule par personne. */
+export const eventDrafts = pgTable('event_drafts', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  answers: jsonb().$type<Record<string, unknown>>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 /** Catalogue des salles, tenu par le super admin. */
 export const venues = pgTable(
   'venues',

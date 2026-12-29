@@ -29,6 +29,7 @@ import {
   OrganizerController,
   PublicController,
 } from './events/events.controllers.js';
+import { DraftController } from './events/draft.controller.js';
 import { EventsService } from './events/events.service.js';
 import { GateController, GatesController } from './gate/gate.controllers.js';
 import { GateService } from './gate/gate.service.js';
@@ -152,6 +153,7 @@ import { WaitlistService } from './sell/waitlist.service.js';
     AuthController,
     PublicController,
     OrganizerController,
+    DraftController,
     AdminController,
     DashboardController,
     AdminReportsController,

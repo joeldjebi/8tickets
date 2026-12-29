@@ -326,6 +326,36 @@ test('les saisies et images incorrectes sont refusées', async () => {
   await agent().get('/api/covers/..%2f..%2f.env').expect(404);
 });
 
+it('création par questions : chacun reprend ses propres réponses', async () => {
+  const a = await organizer('edwige');
+  const b = await organizer('felix');
+  const lire = async (qui: typeof a) =>
+    (await qui.get('/api/organizer/draft').expect(200)).body.answers;
+  expect(await lire(a)).toBeNull();
+  await a
+    .put('/api/organizer/draft')
+    .send({ answers: { category: 'Concert' } })
+    .expect(200);
+  await a
+    .put('/api/organizer/draft')
+    .send({ answers: { category: 'Concert', title: 'Essai', libre: null } })
+    .expect(200);
+  expect(await lire(a)).toEqual({
+    category: 'Concert',
+    title: 'Essai',
+    libre: null,
+  });
+  expect(await lire(b)).toBeNull();
+  await b.put('/api/organizer/draft').send({ answers: 'x' }).expect(400);
+  await b
+    .put('/api/organizer/draft')
+    .send({ answers: { title: 'x'.repeat(7000) } })
+    .expect(400);
+  await request(app.getHttpServer()).get('/api/organizer/draft').expect(401);
+  await a.delete('/api/organizer/draft').expect(200);
+  expect(await lire(a)).toBeNull();
+});
+
 it('inscription : pas de compte sans le code reçu par e-mail', async () => {
   const a = agent();
   const first = await signup(a, 'code');

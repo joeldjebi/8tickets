@@ -12,8 +12,8 @@ import { PlanSalle, placesParRang } from './PlanSalle';
 import { PortesEvenement } from './PortesEvenement';
 import { RangsBloc } from './RangsBloc';
 
-const CATEGORIES = ['Concert', 'Festival', 'Humour', 'Théâtre', 'Danse', 'Football', 'Sport', 'Conférence', 'Autre'];
-const COLORS: string[] = Hall.CAT;
+export const CATEGORIES = ['Concert', 'Festival', 'Humour', 'Théâtre', 'Danse', 'Football', 'Sport', 'Conférence', 'Autre'];
+export const COLORS: string[] = Hall.CAT;
 const COLOR_NAMES = ['rouge', 'rose', 'blanc', 'jaune', 'turquoise', 'bleu', 'violet', 'vert'];
 /** `room` : nombre de places, saisi seulement quand elles ne sont pas numérotées. */
 type Tier = { key: number; name: string; price: string; color: string; room: string };
@@ -28,7 +28,7 @@ const fit = (plan: Plan, zones: Zones = {}): Zones =>
       return [b.id, zones[b.id]?.length === n ? zones[b.id] : Array<number>(n).fill(-1)];
     }),
   );
-const roomOf = (plan: Plan, zones: Zones, category: number) => blocksOf(plan).reduce((n, b) => n + placesParRang(b).reduce((m, x, row) => m + (zones[b.id]?.[row] === category ? x : 0), 0), 0);
+export const roomOf = (plan: Plan, zones: Zones, category: number) => blocksOf(plan).reduce((n, b) => n + placesParRang(b).reduce((m, x, row) => m + (zones[b.id]?.[row] === category ? x : 0), 0), 0);
 
 const ETAPES = ['L’événement', 'Le lieu', 'Les prix', 'L’affiche', 'Vérifier'];
 const VERIFIER = 5;
@@ -638,7 +638,7 @@ export function EventForm({ event, halls, base, direct = false }: { event?: Mana
 }
 
 /** Salle absente du catalogue : l'organisateur la demande au super admin. */
-function Demande() {
+export function Demande() {
   const [state, setState] = useState<'ferme' | 'ouvert' | 'envoye'>('ferme');
   const [form, setForm] = useState({ name: '', commune: '', note: '' });
   const [error, setError] = useState('');
