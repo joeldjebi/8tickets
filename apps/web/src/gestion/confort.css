@@ -39,3 +39,67 @@
     width: 100%;
   }
 }
+
+/* Paramètres : une ligne par sujet, sa valeur du moment à droite. */
+.parametres {
+  list-style: none;
+  margin: 0 -24px -22px;
+}
+.parametres a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 64px;
+  padding: 10px 24px;
+  border-top: 1px solid var(--trait);
+  text-decoration: none;
+  transition: background 0.15s;
+}
+.parametres li:first-child a {
+  border: 0;
+}
+.parametres li:last-child a {
+  border-radius: 0 0 16px 16px;
+}
+.parametres a:hover {
+  background: var(--fond);
+}
+.parametres .ico:first-child {
+  color: var(--fonce);
+}
+.parametres .ico:last-child {
+  width: 16px;
+  color: var(--soft);
+}
+.parametres b {
+  display: block;
+  font-weight: 600;
+}
+.parametres small,
+.parametres em {
+  color: var(--soft);
+  font-style: normal;
+}
+.parametres em.manque {
+  color: var(--fonce);
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .parametres {
+    margin: 0 -16px -18px;
+  }
+  .parametres a {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    padding: 12px 16px;
+  }
+  .parametres em {
+    grid-column: 2;
+    grid-row: 2;
+    color: var(--ink);
+  }
+  .parametres .ico:last-child {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+}

@@ -22,10 +22,9 @@ export const adminLinks = (me: Me, waiting: number, resales = 0) =>
     { href: '/admin/avis', text: 'Avis', groupe: 'Public', icon: 'avis' },
     { href: '/admin/messages', text: 'Messages', groupe: 'Public', icon: 'messages' },
     { href: '/admin/app', text: 'App mobile', groupe: 'Public', icon: 'mobile', qui: ['accountant'] },
-    { href: '/admin/paiements', text: 'Moyens de paiement', groupe: 'Réglages', icon: 'paiements' },
-    { href: '/admin/securite', text: 'Sécurité des billets', groupe: 'Réglages', icon: 'securite' },
-    { href: '/admin/equipe', text: 'Équipe', groupe: 'Réglages', icon: 'equipe' },
-    { href: '/admin/historique', text: 'Historique', groupe: 'Réglages', icon: 'historique' },
+    { href: '/admin/parametres', text: 'Paramètres', groupe: 'Administration', icon: 'reglages' },
+    { href: '/admin/equipe', text: 'Équipe', groupe: 'Administration', icon: 'equipe' },
+    { href: '/admin/historique', text: 'Historique', groupe: 'Administration', icon: 'historique' },
   ]);
 export const organizerLinks = (me: Me) =>
   pour(me, [

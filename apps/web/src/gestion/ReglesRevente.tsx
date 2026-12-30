@@ -99,7 +99,7 @@ export function ReventeDe({ id, donnees: d, sa, lecture }: { id: string; donnees
   const possible = sa || d.allowed;
   const aide = !d.general
     ? sa
-      ? 'La revente est désactivée pour tout 8Tickets. Activez-la d’abord dans « Reventes », puis « Règles ».'
+      ? 'La revente est désactivée pour tout 8Tickets. Activez-la d’abord dans « Paramètres », puis « Revente de billets ».'
       : '8Tickets n’a pas encore activé la revente.'
     : !possible
       ? '8Tickets ne la permet pas pour cet événement.'

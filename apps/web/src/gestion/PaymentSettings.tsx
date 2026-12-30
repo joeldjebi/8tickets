@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 import { reason, send } from "./client";
 import { Icon } from "./ico";
@@ -30,6 +31,7 @@ export interface Settings {
 }
 /** Une action à la fois ; le refus du serveur s'affiche en haut. */
 function useAction() {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function run(work: () => Promise<unknown>) {
@@ -37,6 +39,7 @@ function useAction() {
     setError("");
     try {
       await work();
+      router.refresh();
     } catch (e) {
       setError(reason(e));
     } finally {

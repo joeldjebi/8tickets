@@ -82,6 +82,7 @@ export function ProtectionBillets({ event: e, general }: { event: ManagedEvent; 
 
 /** Réglage général, pour tous les événements sans choix particulier. */
 export function ReglageProtection({ initial }: { initial: Protection }) {
+  const router = useRouter();
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -92,6 +93,7 @@ export function ReglageProtection({ initial }: { initial: Protection }) {
     setV(next);
     try {
       setV(await send<Protection>('/admin/protection', 'PUT', next));
+      router.refresh();
     } catch (err) {
       setV(avant);
       setError(reason(err));

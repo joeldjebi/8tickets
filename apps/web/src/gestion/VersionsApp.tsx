@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useAction } from './action';
@@ -216,7 +217,9 @@ export function VersionsApp({ rules, stores, list }: Versions) {
           </Groupe>
         </form>
       )}
-      <Delais key={`${rules.minorHours}-${rules.mediumHours}`} rules={rules} />
+      <p className="aide">
+        La fréquence de ces messages se règle dans <Link href="/admin/parametres/versions">Paramètres</Link>.
+      </p>
     </>
   );
 }
@@ -225,7 +228,8 @@ const DELAIS: [keyof Versions['rules'], string, string][] = [
   ['minorHours', 'Mineure', 'Petite correction. Le message revient après ce délai.'],
   ['mediumHours', 'Moyenne', 'Correction utile. Le message revient plus souvent.'],
 ];
-function Delais({ rules }: { rules: Versions['rules'] }) {
+/** À quel rythme le message revient sur les téléphones pas à jour. */
+export function DelaisVersions({ rules }: { rules: Versions['rules'] }) {
   const router = useRouter();
   const { busy, error, run } = useAction();
   const [n, setN] = useState({ minorHours: String(rules.minorHours), mediumHours: String(rules.mediumHours) });

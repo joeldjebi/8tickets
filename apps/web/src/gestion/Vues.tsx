@@ -83,7 +83,7 @@ export async function VueStats({ admin, chemin, valeurs: v, fixes = {}, periode 
             <section className="carte bloc">
               <div className="tete">
                 <h2>Moyens de paiement</h2>
-                {admin && <Link href="/admin/paiements">Gérer les opérateurs</Link>}
+                {admin && <Link href="/admin/parametres/paiements">Gérer les opérateurs</Link>}
               </div>
               <Classement lignes={parMoyen(s)} vide="Aucun paiement sur cette période." />
             </section>
