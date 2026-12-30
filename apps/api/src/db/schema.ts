@@ -866,8 +866,13 @@ export const paymentMethods = pgTable('payment_methods', {
   method: text().primaryKey(),
   enabled: boolean().notNull(),
   provider: text(),
-  /** Le nom de l'opérateur s'affiche à côté de son logo. */
+  /** Le nom de l'opérateur s'affiche à côté de son logo. Le même choix pour tous les moyens. */
   showLabel: boolean('show_label').notNull().default(true),
+  /** Nom et logo choisis par le super admin ; null = ceux d'origine. */
+  label: text(),
+  logoFile: text('logo_file'),
+  /** Place dans la liste du client ; null = ordre d'origine, à la suite. */
+  position: integer(),
 });
 
 /** Moyen coupé chez un prestataire précis. Sans ligne, le moyen est actif chez lui. */

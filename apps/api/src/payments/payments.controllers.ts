@@ -1,15 +1,20 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
   Query,
   Res,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import {
   ArrayMaxSize,
@@ -22,11 +27,13 @@ import {
   MaxLength,
 } from 'class-validator';
 import type { Response } from 'express';
+import type {} from 'multer';
 import { AuditService } from '../audit/audit.service.js';
 import { Trim } from '../auth/auth.dto.js';
 import { Access, Public, Role, User } from '../auth/auth.guard.js';
 import type { CurrentUser } from '../auth/auth.service.js';
 import { sendFile } from '../common/sheet.js';
+import { CoversService } from '../events/covers.service.js';
 import {
   ConfirmDto,
   CreateOrderDto,
@@ -56,6 +63,17 @@ class LabelDto {
   @IsBoolean()
   showLabel: boolean;
 }
+class NameDto {
+  @Trim()
+  @IsString()
+  @MaxLength(24, { message: 'Le nom : 24 caractères au maximum.' })
+  name: string;
+}
+class OrderDto {
+  @IsString({ each: true })
+  @ArrayMaxSize(20)
+  codes: string[];
+}
 class RequiredDto {
   @IsBoolean()
   required: boolean;
@@ -73,6 +91,7 @@ export class OrdersController {
     private readonly payments: PaymentsService,
     private readonly simulator: SimulatorProvider,
     private readonly retrieval: RetrievalService,
+    private readonly covers: CoversService,
   ) {}
 
   @Get('events/:slug/seats')
@@ -83,6 +102,20 @@ export class OrdersController {
   @Get('payments/options')
   options() {
     return this.payments.options();
+  }
+
+  @SkipThrottle()
+  @Get('payments/logos/:file')
+  logo(@Param('file') file: string, @Res() res: Response) {
+    if (!/^[0-9a-f-]+\.webp$/.test(file)) throw new NotFoundException();
+    res.sendFile(
+      file,
+      { root: this.covers.logos, immutable: true, maxAge: '365d' },
+      (error) => {
+        if (error && !res.headersSent)
+          res.status(404).json({ statusCode: 404, message: 'Introuvable.' });
+      },
+    );
   }
 
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
@@ -231,14 +264,44 @@ export class PaymentsAdminController {
     );
   }
 
-  @Put('methods/:method/label')
-  label(
+  @Put('display')
+  display(@User() user: CurrentUser, @Body() dto: LabelDto) {
+    return this.change(user, () => this.payments.setShowLabel(dto.showLabel));
+  }
+
+  @Put('order')
+  order(@User() user: CurrentUser, @Body() dto: OrderDto) {
+    return this.change(user, () => this.payments.setOrder(dto.codes));
+  }
+
+  @Put('methods/:method/name')
+  name(
     @User() user: CurrentUser,
     @Param('method') method: string,
-    @Body() dto: LabelDto,
+    @Body() dto: NameDto,
   ) {
+    return this.change(user, () => this.payments.setName(method, dto.name));
+  }
+
+  @HttpCode(200)
+  @Post('methods/:method/logo')
+  @UseInterceptors(
+    FileInterceptor('logo', {
+      limits: { fileSize: 5 * 1024 * 1024, files: 1 },
+    }),
+  )
+  logo(
+    @User() user: CurrentUser,
+    @Param('method') method: string,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    return this.change(user, () => this.payments.setLogo(method, file?.buffer));
+  }
+
+  @Delete('methods/:method/logo')
+  noLogo(@User() user: CurrentUser, @Param('method') method: string) {
     return this.change(user, () =>
-      this.payments.setLabel(method, dto.showLabel),
+      this.payments.setLogo(method, undefined, true),
     );
   }
 

@@ -59,9 +59,9 @@ export function suivi(o, places, F) {
 }
 export const verser = (o, valeur, F) => montant(o.plan.leastXof, o.plan.leftXof, valeur || (o.plan.holdUntil ? o.plan.leftXof : o.plan.leastXof), F);
 
-const MOYENS = { orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money', wave: 'Wave', card: 'Carte bancaire' };
+export const MOYENS = { orange: 'Orange Money', mtn: 'MTN MoMo', moov: 'Moov Money', wave: 'Wave', card: 'Carte bancaire' };
 /** Sous le formulaire : l'historique, les conditions, et arrêter. */
-export const details = (o, F) => `<div class="versements"><details open><summary>Mes versements</summary><ul>${o.plan.payments.map((v) => `<li><span>${new Date(v.at).toLocaleDateString('fr-FR', { timeZone: 'Africa/Abidjan', day: 'numeric', month: 'long' })}, ${MOYENS[v.method] ?? esc(v.method)}</span><b>${F(v.amountXof)}</b></li>`).join('')}</ul></details>
+export const details = (o, F) => `<div class="versements"><details open><summary>Mes versements</summary><ul>${o.plan.payments.map((v) => `<li><span>${new Date(v.at).toLocaleDateString('fr-FR', { timeZone: 'Africa/Abidjan', day: 'numeric', month: 'long' })}, ${esc(MOYENS[v.method] ?? v.method)}</span><b>${F(v.amountXof)}</b></li>`).join('')}</ul></details>
   <details><summary>Les conditions</summary>${regles({ ...o.plan })}</details>
   ${o.plan.postponed ? '' : `<details><summary>Arrêter et être remboursé</summary><p>Vous récupérez <b>${F(o.plan.quitXof)}</b> sur les ${F(o.plan.paidXof)} versés, et votre commande est annulée. On ne peut pas revenir en arrière.</p><button type="button" class="btn ligne2" data-arreter>Arrêter mon paiement</button></details>`}</div>`;
 

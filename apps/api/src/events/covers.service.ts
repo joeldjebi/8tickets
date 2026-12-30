@@ -17,10 +17,13 @@ export class CoversService {
   readonly dir: string;
   /** Photos de salles : à part, car les affiches sont publiques. */
   readonly halls: string;
+  /** Logos des moyens de paiement. */
+  readonly logos: string;
   constructor(config: ConfigService) {
     const root = resolve(config.getOrThrow<string>('STORAGE_DIR'));
     this.dir = join(root, 'covers');
     this.halls = join(root, 'halls');
+    this.logos = join(root, 'logos');
   }
 
   /** Réencode l'image : taille maîtrisée et données cachées (GPS…) supprimées. */
@@ -54,6 +57,41 @@ export class CoversService {
     await mkdir(dir, { recursive: true });
     await writeFile(join(dir, file), out.data);
     return { file, width, height };
+  }
+
+  /** Un logo : petit, net, et sans le vide transparent autour, pour que tous aient la même taille. */
+  async saveLogo(input: Buffer | undefined) {
+    if (!input || !isPhoto(input))
+      throw new BadRequestException('Envoyez une image PNG, JPG ou WebP.');
+    let out;
+    try {
+      const open = (b: Buffer) => sharp(b, { limitInputPixels: 50_000_000 });
+      let image = await open(input).rotate().png().toBuffer();
+      if (!(await open(image).stats()).isOpaque)
+        image = await open(image)
+          .trim({ background: { r: 0, g: 0, b: 0, alpha: 0 }, threshold: 10 })
+          .png()
+          .toBuffer();
+      out = await open(image)
+        .resize(480, 320, { fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 90, alphaQuality: 100 })
+        .toBuffer({ resolveWithObject: true });
+    } catch {
+      throw new BadRequestException(
+        'Cette image est illisible ou trop grande.',
+      );
+    }
+    const { width, height } = out.info;
+    if (Math.max(width, height) < 80)
+      throw new BadRequestException(
+        'Logo trop petit : 80 pixels au minimum en largeur.',
+      );
+    if (Math.max(width, height) / Math.min(width, height) > 6)
+      throw new BadRequestException('Logo trop allongé.');
+    const file = `${randomUUID()}.webp`;
+    await mkdir(this.logos, { recursive: true });
+    await writeFile(join(this.logos, file), out.data);
+    return file;
   }
 
   async remove(file: string, dir = this.dir) {

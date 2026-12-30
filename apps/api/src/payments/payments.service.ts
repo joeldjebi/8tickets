@@ -26,6 +26,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { AuditService } from '../audit/audit.service.js';
 import type { CurrentUser } from '../auth/auth.service.js';
 import { type Column, toCsv, toXlsx } from '../common/sheet.js';
+import { CoversService } from '../events/covers.service.js';
 import { DB, type Database } from '../db/db.module.js';
 import {
   events,
@@ -83,6 +84,7 @@ export class PaymentsService
     private readonly orders: OrdersService,
     private readonly mails: TicketMailService,
     private readonly audit: AuditService,
+    private readonly covers: CoversService,
     config: ConfigService,
   ) {
     this.site = config.getOrThrow<string>('WEB_ORIGIN');
@@ -129,7 +131,18 @@ export class PaymentsService
         enabled:
           on.find((r) => r.code === p.code)?.enabled ?? p.enabledByDefault,
       }));
-    const methods = (Object.keys(METHODS) as Method[]).map((code) => {
+    const codes = Object.keys(METHODS) as Method[];
+    const place = (code: Method) =>
+      routes.find((r) => r.method === code)?.position ?? codes.length;
+    // `sort` garde l'ordre d'origine des moyens sans place choisie.
+    codes.sort((a, b) => place(a) - place(b));
+    // Avec les noms, ou les logos seuls : un mélange des deux ferait désordre.
+    const showLabel = codes.some(
+      (code) => routes.find((r) => r.method === code)?.showLabel ?? true,
+    );
+    const nameOf = (code: Method) =>
+      routes.find((r) => r.method === code)?.label ?? METHODS[code];
+    const methods = codes.map((code) => {
       const route = routes.find((r) => r.method === code);
       const usable = known.filter(
         (p) =>
@@ -142,7 +155,10 @@ export class PaymentsService
       const chosen = route?.provider ?? null;
       return {
         code,
-        name: METHODS[code],
+        name: nameOf(code),
+        /** Nom d'origine, pour y revenir. */
+        originalName: METHODS[code],
+        logoFile: route?.logoFile ?? null,
         enabled,
         /** Choix du super admin ; null = automatique. */
         provider: chosen,
@@ -151,8 +167,7 @@ export class PaymentsService
           ? ((chosen ? usable.find((p) => p.code === chosen) : usable[0])
               ?.code ?? null)
           : null,
-        /** Le nom de l'opérateur s'affiche près de son logo. */
-        showLabel: route?.showLabel ?? true,
+        showLabel,
       };
     });
     const providers = known.map((p) => ({
@@ -160,7 +175,7 @@ export class PaymentsService
       /** Les moyens de ce prestataire : coupés chez lui ou non, et encaissés par lui ou par un autre. */
       offers: p.methods.map((code) => ({
         code,
-        name: METHODS[code],
+        name: nameOf(code),
         enabled: offered(p.code, code),
         active: methods.find((m) => m.code === code)?.active === p.code,
       })),
@@ -168,6 +183,7 @@ export class PaymentsService
     return {
       providers,
       methods,
+      showLabel,
       emailRequired: await this.orders.emailRequired(),
     };
   }
@@ -207,18 +223,71 @@ export class PaymentsService
     return this.settings();
   }
 
-  /** Affiche ou masque le nom de l'opérateur sur la page de paiement. */
-  async setLabel(method: string, showLabel: boolean) {
-    if (!(method in METHODS))
-      throw new NotFoundException('Moyen de paiement inconnu.');
+  /** Sur la page de paiement : logo et nom, ou logos seuls, pour tous les moyens. */
+  async setShowLabel(showLabel: boolean) {
     await this.db
       .insert(paymentMethods)
-      .values({ method, enabled: true, showLabel })
+      .values(
+        Object.keys(METHODS).map((method) => ({
+          method,
+          enabled: true,
+          showLabel,
+        })),
+      )
       .onConflictDoUpdate({
         target: paymentMethods.method,
         set: { showLabel },
       });
     return this.settings();
+  }
+
+  /** L'ordre des moyens sur la page de paiement : la liste entière, dans l'ordre voulu. */
+  async setOrder(codes: string[]) {
+    const known = Object.keys(METHODS);
+    if (codes.length !== known.length || known.some((c) => !codes.includes(c)))
+      throw new BadRequestException('Donnez tous les moyens, une fois chacun.');
+    await this.db
+      .insert(paymentMethods)
+      .values(
+        codes.map((method, position) => ({ method, enabled: true, position })),
+      )
+      .onConflictDoUpdate({
+        target: paymentMethods.method,
+        set: { position: sql`excluded.position` },
+      });
+    return this.settings();
+  }
+
+  /** Le nom montré au client. Vide, ou identique à celui d'origine : on y revient. */
+  async setName(method: string, name: string) {
+    this.known(method);
+    const label = name && name !== METHODS[method as Method] ? name : null;
+    await this.db
+      .insert(paymentMethods)
+      .values({ method, enabled: true, label })
+      .onConflictDoUpdate({ target: paymentMethods.method, set: { label } });
+    return this.settings();
+  }
+
+  /** Le logo montré au client ; sans image, retour à celui d'origine. */
+  async setLogo(method: string, image: Buffer | undefined, remove = false) {
+    this.known(method);
+    const logoFile = remove ? null : await this.covers.saveLogo(image);
+    const [old] = await this.db
+      .select({ file: paymentMethods.logoFile })
+      .from(paymentMethods)
+      .where(eq(paymentMethods.method, method));
+    await this.db
+      .insert(paymentMethods)
+      .values({ method, enabled: true, logoFile })
+      .onConflictDoUpdate({ target: paymentMethods.method, set: { logoFile } });
+    if (old?.file) await this.covers.remove(old.file, this.covers.logos);
+    return this.settings();
+  }
+
+  private known(method: string) {
+    if (!Object.hasOwn(METHODS, method))
+      throw new NotFoundException('Moyen de paiement inconnu.');
   }
 
   async setProvider(code: string, enabled: boolean) {
@@ -273,6 +342,7 @@ export class PaymentsService
                 provider: p.name,
                 test: p.test,
                 showLabel: m.showLabel,
+                logoFile: m.logoFile,
               },
             ]
           : [];

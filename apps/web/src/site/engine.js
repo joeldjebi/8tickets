@@ -6,7 +6,7 @@ import { TEXTES_VISIBLES } from '@/textes/societe';
 import { entree } from './entree.js';
 import { Hall } from './hall.js';
 import { telecharger } from './telecharger.js';
-import { brancherSuivi, choix, details, fini, suivi as suiviTranches, verse, verser } from './tranches.js';
+import { brancherSuivi, choix, details, fini, MOYENS, suivi as suiviTranches, verse, verser } from './tranches.js';
 import { arrivee, brancherPartage, brancherPromo, codePromo, lienAgenda, lienCarte, partage, prevenir, venuDe } from './vendre.js';
 import { pied, vedette } from './vedette.js';
 
@@ -45,10 +45,14 @@ export function startSite(root, { events: data, options, order }) {
     ih: e.coverHeight,
   }));
   const HERO = () => EV.map((_, i) => i).filter((i) => (i < 5 || EV[i].mine) && !EV[i].annule); // le hero est dessiné pour cinq onglets
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
   // Moyens actifs, choisis par le super admin.
   const WAYS = options.methods,
-    PAY = WAYS.map((m) => [m.name, '#E31837', '#FFFFFF']);
-  // Libellé masqué : une pastille aux couleurs de l'opérateur, dessinée ici (aucun fichier à télécharger).
+    PAY = WAYS.map((m) => [esc(m.name), '#E31837', '#FFFFFF']);
+  // Dans « Mes versements », les mêmes noms qu'ici.
+  WAYS.forEach((m) => (MOYENS[m.code] = m.name));
+  const LOGOS = WAYS.every((m) => m.showLabel === false);
+  // Le logo choisi par le super admin, sinon une pastille aux couleurs de l'opérateur, dessinée ici.
   const BRAND = {
     orange: ['#FF7900', '#FFFFFF', 'OM'],
     mtn: ['#FFCC00', '#000000', 'MTN'],
@@ -58,9 +62,11 @@ export function startSite(root, { events: data, options, order }) {
   const CARD =
     '<svg viewBox="0 0 28 20" aria-hidden="true"><rect x="1" y="1" width="26" height="18" rx="3" fill="#1F2937"/><rect x="1" y="5" width="26" height="4" fill="#9CA3AF"/><rect x="4" y="13" width="8" height="2" rx="1" fill="#E5E7EB"/></svg>';
   const mark = (m) =>
-    m.code === 'card'
-      ? `<b class="mark carte" aria-hidden="true">${CARD}</b>`
-      : `<b class="mark" aria-hidden="true" style="background:${(BRAND[m.code] || ['#E31837', '#FFFFFF'])[0]};color:${(BRAND[m.code] || ['#E31837', '#FFFFFF'])[1]}">${(BRAND[m.code] || [])[2] || m.name}</b>`;
+    m.logoFile
+      ? `<img class="mark" src="/api/payments/logos/${m.logoFile}" alt="">`
+      : m.code === 'card'
+        ? `<b class="mark carte" aria-hidden="true">${CARD}</b>`
+        : `<b class="mark" aria-hidden="true" style="background:${(BRAND[m.code] || ['#E31837', '#FFFFFF'])[0]};color:${(BRAND[m.code] || ['#E31837', '#FFFFFF'])[1]}">${(BRAND[m.code] || [])[2] || esc(m.name)}</b>`;
   const FEE = options.feeXof,
     PI = Math.PI;
   const $ = (s, r = document) => r.querySelector(s),
@@ -78,8 +84,7 @@ export function startSite(root, { events: data, options, order }) {
     const [y, m, d] = e.d.split('-');
     return new Date(y, m - 1, d).toLocaleDateString('fr-FR', o);
   };
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
-    ville = (e) => e.l.split(', ').pop();
+  const ville = (e) => e.l.split(', ').pop();
   const S = { e: 0, seats: [], pay: 0, tel: '', mail: '', promo: '', end: 0, done: false, order: null, tranche: false, verse: 0 };
   let page = '',
     hall = null;
@@ -1123,7 +1128,7 @@ export function startSite(root, { events: data, options, order }) {
       const gratuit = !o.totalXof;
       if (!PAY[S.pay]) S.pay = 0;
       $('#paiement').innerHTML =
-        `<form id="payform">${enCours ? suiviTranches(o, o.seats.map(placeDe).join(' ; '), F) : `<p class="hold">Places gardées pendant <b id="clock"></b></p><h1 class="somme">${[...F(o.totalXof)].map((c, i) => `<i style="--n:${i}">${c}</i>`).join('')}</h1>${choix(o, tranche, S.verse, F)}`}<div class="methods" role="radiogroup" aria-label="Moyen de paiement">${gratuit ? '' : PAY.map(([n, c, k], i) => `<label style="--c:${c};--k:${k}"><input type="radio" name="pay" id="pay${i}" value="${i}" ${i === S.pay ? 'checked' : ''}>${WAYS[i].showLabel === false ? `${mark(WAYS[i])}<span class="vh">${n}</span>` : `<span>${n}</span>`}</label>`).join('')}</div>
+        `<form id="payform">${enCours ? suiviTranches(o, o.seats.map(placeDe).join(' ; '), F) : `<p class="hold">Places gardées pendant <b id="clock"></b></p><h1 class="somme">${[...F(o.totalXof)].map((c, i) => `<i style="--n:${i}">${c}</i>`).join('')}</h1>${choix(o, tranche, S.verse, F)}`}<div class="methods${LOGOS ? ' logos' : ''}" role="radiogroup" aria-label="Moyen de paiement">${gratuit ? '' : PAY.map(([n, c, k], i) => `<label style="--c:${c};--k:${k}"><input type="radio" name="pay" id="pay${i}" value="${i}" ${i === S.pay ? 'checked' : ''}><span class="way">${mark(WAYS[i])}<span${LOGOS ? ' class="vh"' : ''}>${n}</span></span></label>`).join('')}</div>
         <div class="ligne">${enCours ? verser(o, S.verse, F) : `<label class="tel mail" for="mail"><span>${o.seats.length > 1 ? 'E-mail pour recevoir vos billets' : 'E-mail pour recevoir votre billet'}${o.emailRequired || tranche ? '' : ' (facultatif)'}</span><input id="mail" type="email" autocomplete="email" maxlength="200" placeholder="nom@exemple.com" value="${esc(S.mail)}" ${o.emailRequired || tranche ? 'required' : ''}><small>${tranche ? 'Vous y recevrez aussi le suivi de vos versements.' : 'Il sert aussi à les retrouver si vous changez de téléphone.'}</small></label>`}<label class="tel" for="tel"><span>${gratuit ? 'Votre numéro' : 'Numéro Mobile Money'}</span><input id="tel" inputmode="tel" autocomplete="off" placeholder="07 00 00 00 00" value="${esc(S.tel)}"></label><p class="cardnote" hidden>Vous passerez par une page bancaire sécurisée.</p><button class="btn">${gratuit ? 'Confirmer' : tranche ? 'Verser' : 'Payer'}</button></div><p class="demo" role="status"></p>${TEXTES_VISIBLES ? `<p class="demo">En ${gratuit ? 'confirmant' : 'payant'}, vous acceptez les <a href="/conditions-de-vente" target="_blank">conditions de vente</a>.</p>` : ''}${enCours ? details(o, F) : ''}</form>
         <div class="recap"><div>${cover(S.e, 'vt')}</div><ul><li><b>${esc(e.n)}</b></li>${o.seats.map((s) => `<li><span>${placeDe(s)}</span><span>${F(s.fullXof ?? s.priceXof)}</span></li>`).join('')}<li><span>Frais de commande</span><span>${F(o.feeXof)}</span></li></ul>${enCours ? '' : codePromo(o, F)}</div>`;
       if (enCours)

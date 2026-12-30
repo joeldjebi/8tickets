@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CoversService } from '../events/covers.service.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { RetrievalService } from '../orders/retrieval.service.js';
 import { TicketMailService } from '../orders/ticket-mail.service.js';
@@ -18,6 +19,7 @@ const ALL = [FineoPayProvider, SimulatorProvider];
   controllers: [OrdersController, PaymentsAdminController],
   providers: [
     ...ALL,
+    CoversService,
     {
       provide: PROVIDERS,
       inject: ALL,

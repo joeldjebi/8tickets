@@ -247,11 +247,21 @@ export class AuditService {
         `${name(m.method)} : prestataire`,
         m.provider ?? 'Automatique',
       );
+      values.set(`${name(m.method)} : nom`, m.label ?? name(m.method));
       values.set(
-        `${name(m.method)} : nom affiché`,
-        m.showLabel ? 'Oui' : 'Non',
+        `${name(m.method)} : logo`,
+        m.logoFile ? `Personnalisé (${m.logoFile.slice(0, 8)})` : 'D’origine',
       );
+      if (m.position !== null)
+        values.set(`${name(m.method)} : place`, `${m.position + 1}`);
     }
+    values.set(
+      'Page de paiement',
+      routes.length === Object.keys(METHODS).length &&
+        routes.every((m) => !m.showLabel)
+        ? 'Logos seuls'
+        : 'Logo et nom',
+    );
     for (const c of cuts)
       values.set(`${name(c.method)} chez ${c.provider}`, act(c.enabled));
     for (const { key, enabled, value, data } of keys) {

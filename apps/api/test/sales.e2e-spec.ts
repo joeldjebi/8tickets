@@ -2302,13 +2302,15 @@ test('moyens de paiement par prestataire et libellé de l’opérateur', async (
       passwordHash,
     },
   ]);
+  const cookies: Record<string, string> = {};
   const login = async (email: string) => {
     const res = await post('/auth/login', {
       email,
       password: 'mot-de-passe-test',
     }).expect(200);
     const cookie = res.headers['set-cookie'][0].split(';')[0];
-    return (method: 'get' | 'put', path: string, body?: object) =>
+    cookies[email] = cookie;
+    return (method: 'get' | 'put' | 'delete', path: string, body?: object) =>
       request(app.getHttpServer())
         [method](`/api${path}`)
         .set('Origin', ORIGIN)
@@ -2341,6 +2343,7 @@ test('moyens de paiement par prestataire et libellé de l’opérateur', async (
     provider: 'FineoPay',
     test: true, // le faux FineoPay des tests est en mode test
     showLabel: true,
+    logoFile: null,
   });
   expect(start.feeXof).toBe(500);
 
@@ -2348,7 +2351,7 @@ test('moyens de paiement par prestataire et libellé de l’opérateur', async (
   await admin('put', '/admin/payments/providers/fineopay/methods/wave', {
     enabled: false,
   }).expect(403);
-  await admin('put', '/admin/payments/methods/wave/label', {
+  await admin('put', '/admin/payments/display', {
     showLabel: false,
   }).expect(403);
 
@@ -2407,34 +2410,110 @@ test('moyens de paiement par prestataire et libellé de l’opérateur', async (
     'fineopay',
   );
 
-  // Libellé : un réglage par moyen, sans toucher à la disponibilité.
-  const { body: hidden } = await sa(
-    'put',
-    '/admin/payments/methods/orange/label',
-    {
-      showLabel: false,
-    },
-  ).expect(200);
-  expect(hidden.methods.find((m: any) => m.code === 'orange')).toMatchObject({
+  // Avec les noms ou logos seuls : pour tous, sans toucher à la disponibilité.
+  const { body: hidden } = await sa('put', '/admin/payments/display', {
     showLabel: false,
-    enabled: true,
-  });
-  const labels = Object.fromEntries(
-    (await options()).methods.map((m: any) => [m.code, m.showLabel]),
-  );
-  expect(labels).toMatchObject({ orange: false, mtn: true, card: true });
-  await sa('put', '/admin/payments/methods/inconnu/label', {
-    showLabel: false,
-  }).expect(404);
-  await sa('put', '/admin/payments/methods/orange/label', {}).expect(400);
-  // Une exception de prestataire n'efface pas le libellé.
+  }).expect(200);
+  expect(hidden).toMatchObject({ showLabel: false });
+  expect(hidden.methods.every((m: any) => m.enabled)).toBe(true);
+  const shown = async () =>
+    (await options()).methods.map((m: any) => m.showLabel);
+  expect(new Set(await shown())).toEqual(new Set([false]));
+  await sa('put', '/admin/payments/display', {}).expect(400);
+  // Une exception de prestataire n'efface pas ce choix.
   await sa('put', '/admin/payments/methods/orange', {
     enabled: true,
     provider: null,
   }).expect(200);
-  expect(
-    (await options()).methods.find((m: any) => m.code === 'orange').showLabel,
-  ).toBe(false);
+  expect(new Set(await shown())).toEqual(new Set([false]));
+  await sa('put', '/admin/payments/display', { showLabel: true }).expect(200);
+  // Ancien réglage moyen par moyen : tant qu'un nom est montré, tous le sont.
+  await db
+    .update(schema.paymentMethods)
+    .set({ showLabel: false })
+    .where(eq(schema.paymentMethods.method, 'mtn'));
+  expect(new Set(await shown())).toEqual(new Set([true]));
+
+  // Nom : visible du client, et vide pour revenir à celui d'origine.
+  const orange = async () =>
+    (await options()).methods.find((m: any) => m.code === 'orange');
+  await sa('put', '/admin/payments/methods/orange/name', {
+    name: '  Orange CI ',
+  }).expect(200);
+  expect((await orange()).name).toBe('Orange CI');
+  await sa('put', '/admin/payments/methods/orange/name', {
+    name: 'x'.repeat(25),
+  }).expect(400);
+  await sa('put', '/admin/payments/methods/constructor/name', {
+    name: 'x',
+  }).expect(404);
+  await sa('put', '/admin/payments/methods/orange/name', { name: '' }).expect(
+    200,
+  );
+  expect((await orange()).name).toBe('Orange Money');
+
+  // Ordre : la liste entière ou rien.
+  const ordre = ['wave', 'orange', 'mtn', 'moov', 'card'];
+  await sa('put', '/admin/payments/order', { codes: ordre }).expect(200);
+  expect((await options()).methods.map((m: any) => m.code)).toEqual(ordre);
+  for (const codes of [['wave'], ['wave', 'wave', 'mtn', 'moov', 'card']])
+    await sa('put', '/admin/payments/order', { codes }).expect(400);
+
+  // Logo : réencodé, servi à tous, remplacé, puis retiré.
+  const carre = (w: number, h: number) =>
+    sharp({
+      create: { width: w, height: h, channels: 4, background: '#00000000' },
+    })
+      .composite([
+        {
+          input: {
+            create: {
+              width: Math.round(w / 2),
+              height: Math.round(h / 2),
+              channels: 4,
+              background: '#ff7900',
+            },
+          },
+        },
+      ])
+      .png()
+      .toBuffer();
+  const envoie = async (cookie: string, image: Buffer) =>
+    request(app.getHttpServer())
+      .post('/api/admin/payments/methods/orange/logo')
+      .set('Origin', ORIGIN)
+      .set('Cookie', cookie)
+      .attach('logo', image, 'logo.png');
+  const [saCookie, adminCookie] = [
+    cookies['sa-moyens@x.test'],
+    cookies['admin-moyens@x.test'],
+  ];
+  expect((await envoie(adminCookie, await carre(400, 400))).status).toBe(403);
+  expect((await envoie(saCookie, Buffer.from('<svg/>'))).status).toBe(400);
+  expect((await envoie(saCookie, await carre(40, 40))).status).toBe(400);
+  expect((await envoie(saCookie, await carre(400, 200))).status).toBe(200);
+  const premier = (await orange()).logoFile;
+  const { body: recu } = await api()
+    .get(`/api/payments/logos/${premier}`)
+    .buffer(true)
+    .parse((res: any, fin: any) => {
+      const morceaux: Buffer[] = [];
+      res.on('data', (x: Buffer) => morceaux.push(x));
+      res.on('end', () => fin(null, Buffer.concat(morceaux)));
+    })
+    .expect(200);
+  // Le vide transparent autour a disparu.
+  expect(await sharp(recu).metadata()).toMatchObject({
+    format: 'webp',
+    width: 200,
+    height: 100,
+  });
+  expect((await envoie(saCookie, await carre(300, 200))).status).toBe(200);
+  expect((await orange()).logoFile).not.toBe(premier);
+  await api().get(`/api/payments/logos/${premier}`).expect(404);
+  await sa('delete', '/admin/payments/methods/orange/logo').expect(200);
+  expect((await orange()).logoFile).toBeNull();
+  await api().get('/api/payments/logos/..%2Fx.webp').expect(404);
 
   // On remet l'état de départ : plus aucune ligne, tout activé.
   await sa('put', '/admin/payments/providers/simulator', { enabled: false });
