@@ -20,6 +20,7 @@ import {
 import { saleOf } from '../events/sale.js';
 import { WaitMail } from '../mail/mails.js';
 import { when } from '../orders/ticket-mail.service.js';
+import { onOffer } from '../resale/resales.js';
 import { FirebaseSender } from '../push/firebase.sender.js';
 
 /** Laisse aux premiers prévenus le temps d'acheter avant d'écrire aux suivants. */
@@ -138,7 +139,10 @@ export class WaitlistService
     for (const { event, told } of list) {
       if (!saleOf(event).salesOpen) continue;
       if (told && Date.now() - new Date(told).getTime() < PAUSE_MS) continue;
-      const left = await this.left(event.id);
+      // Un billet remis en vente compte autant qu'une place neuve.
+      const left =
+        Math.max(0, await this.left(event.id)) +
+        (await onOffer(this.db, event)).length;
       if (left <= 0) continue;
       const next = await this.db
         .select()

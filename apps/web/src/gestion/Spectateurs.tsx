@@ -13,7 +13,7 @@ const ETATS: Record<AttendeeRow['state'], [string, string]> = {
   absents: ['Pas venu', 'rejected'],
   attendus: ['Attendu', ''],
 };
-const BILLETS: Record<AttendeeRow['kind'], string> = { achat: 'Acheté', recu: 'Reçu d’un proche', invite: 'Invitation', papier: 'Billet papier' };
+const BILLETS: Record<AttendeeRow['kind'], string> = { achat: 'Acheté', recu: 'Reçu d’un proche', revente: 'Acheté en revente', invite: 'Invitation', papier: 'Billet papier' };
 const App = ({ sur }: { sur: AttendeeRow['app'] }) => <>{sur === 'ios' ? 'iPhone' : sur ? 'Android' : 'Non'}</>;
 /** « Bloc A/12 » se lit déjà ; une place libre n'a pas de siège. */
 const place = (seat: string) => (seat.startsWith('Libre ') ? 'Place libre' : seat.replaceAll('/', ', '));

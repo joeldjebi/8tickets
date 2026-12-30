@@ -114,6 +114,11 @@ export function applyPromo(
       .where(eq(orders.token, token))
       .for('update');
     if (!order) throw new NotFoundException('Commande introuvable.');
+    // Sa place n'est pas à elle : recalculer son prix la rendrait gratuite.
+    if (order.resaleId)
+      throw new BadRequestException(
+        'Les codes promo ne valent pas pour un billet en revente.',
+      );
     if (order.status !== 'pending' || order.expiresAt <= new Date())
       throw new ConflictException(
         'Le temps est écoulé. Choisissez à nouveau vos places.',

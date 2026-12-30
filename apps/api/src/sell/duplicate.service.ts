@@ -85,6 +85,8 @@ export class DuplicateService {
               freeMax: event.freeMax,
               promosAllowed: event.promosAllowed,
               instalmentRules: event.instalmentRules,
+              resale: event.resale,
+              resaleBlocked: event.resaleBlocked,
               secured: event.secured,
               revealHours: event.revealHours,
             })

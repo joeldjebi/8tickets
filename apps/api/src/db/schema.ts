@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { Papier, Plan, PorteEvenement, Zones } from '../halls/plan.js';
 import type { Cause, Mode, Rules } from '../instalments/rules.js';
+import type { ResaleStatus } from '../resale/resale.rules.js';
 
 const createdAt = () =>
   timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -243,6 +244,10 @@ export const events = pgTable(
     promosAllowed: boolean('promos_allowed'),
     /** Paiement en plusieurs fois : règles propres à l'événement ; vide, les règles générales s'appliquent. */
     instalmentRules: jsonb('instalment_rules').$type<Rules>(),
+    /** Revente de billets entre clients, possible seulement si le super admin l'a ouverte en général. */
+    resale: boolean().notNull().default(false),
+    /** Coupée par le super admin : l'organisateur ne peut pas la rouvrir. */
+    resaleBlocked: boolean('resale_blocked').notNull().default(false),
     /** Billets renforcés (QR tournant, un seul téléphone) ; vide, le réglage général s'applique. */
     secured: boolean(),
     /** Heures entre l'apparition du QR code et l'ouverture des portes ; vide, le réglage général s'applique. */
@@ -330,6 +335,8 @@ export const orderStatus = pgEnum('order_status', [
   'paper',
   /** Paiement en plusieurs fois commencé : pas encore de billet. */
   'plan',
+  /** Billet acheté en revente : la place reste comptée dans la première vente. */
+  'resale',
 ]);
 export const paymentStatus = pgEnum('payment_status', [
   'pending',
@@ -371,6 +378,8 @@ export const orders = pgTable(
     promoId: uuid('promo_id').references((): AnyPgColumn => promos.id),
     /** Lien de suivi par lequel l'acheteur est arrivé. */
     sourceId: uuid('source_id').references((): AnyPgColumn => trackLinks.id),
+    /** Achat d'un billet en revente : il n'a pas de place à lui, la place est celle de la revente. */
+    resaleId: uuid('resale_id').references((): AnyPgColumn => resales.id),
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     paidAt: timestamp('paid_at', { withTimezone: true }),
     /** L'avis sur l'événement a été demandé : une seule fois par commande. */
@@ -382,6 +391,10 @@ export const orders = pgTable(
     index('orders_event_idx').on(t.eventId),
     index('orders_email_idx').on(t.email),
     index('orders_phone_idx').on(t.phone),
+    // Un seul acheteur à la fois pour un billet en revente.
+    uniqueIndex('orders_one_resale_idx')
+      .on(t.resaleId)
+      .where(sql`${t.status} = 'pending'`),
     index('orders_expiry_idx')
       .on(t.expiresAt)
       .where(sql`${t.status} = 'pending'`),
@@ -464,6 +477,8 @@ export const passes = pgTable(
     /** Qui l'a envoyé : un autre porteur, ou l'acheteur si vide. */
     fromPassId: uuid('from_pass_id').references((): AnyPgColumn => passes.id),
     email: text().notNull(),
+    /** Billet acheté en revente : le vendeur ne peut plus le reprendre. */
+    resaleId: uuid('resale_id').references((): AnyPgColumn => resales.id),
     deviceKey: text('device_key'),
     /** Repris par l'envoyeur avant d'avoir été ouvert. */
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
@@ -473,6 +488,57 @@ export const passes = pgTable(
     uniqueIndex('passes_token_idx').on(t.token),
     index('passes_seat_idx').on(t.seatId),
     index('passes_email_idx').on(t.email),
+  ],
+);
+
+/** Un billet remis en vente par son acheteur. Les sommes sont figées le jour de la demande. */
+export const resales = pgTable(
+  'resales',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id),
+    seatId: uuid('seat_id')
+      .notNull()
+      .references(() => orderSeats.id, { onDelete: 'cascade' }),
+    /** Commande du vendeur : c'est lui qu'on paie et qu'on prévient. */
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    status: text().$type<ResaleStatus>().notNull(),
+    /** Prix payé la première fois. */
+    priceXof: integer('price_xof').notNull(),
+    /** Frais de revente ajoutés pour le nouvel acheteur. */
+    markupXof: integer('markup_xof').notNull(),
+    /** Frais de l'opérateur, retirés de ce que reçoit le vendeur. */
+    feeXof: integer('fee_xof').notNull(),
+    backXof: integer('back_xof').notNull(),
+    /** Part des frais de revente donnée à l'organisateur. */
+    organizerXof: integer('organizer_xof').notNull().default(0),
+    /** Pourquoi elle a été refusée ou s'est arrêtée : dit au vendeur, tel quel. */
+    reason: text(),
+    decidedBy: uuid('decided_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    /** Dernier changement d'état. */
+    changedAt: timestamp('changed_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    soldAt: timestamp('sold_at', { withTimezone: true }),
+    /** Le vendeur a reçu son argent. */
+    refundedAt: timestamp('refunded_at', { withTimezone: true }),
+    refundReference: text('refund_reference'),
+    /** Ce que le vendeur sait déjà : un état, ou « refunded ». */
+    toldAs: text('told_as'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('resales_event_idx').on(t.eventId, t.status),
+    index('resales_order_idx').on(t.orderId),
+    uniqueIndex('resales_one_per_seat_idx')
+      .on(t.seatId)
+      .where(sql`${t.status} in ('requested', 'listed')`),
   ],
 );
 

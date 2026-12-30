@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { Fiche } from '@/gestion/Fiche';
 import { lire, type Recherche } from '@/gestion/filtre';
 import type { Settings } from '@/gestion/PaymentSettings';
+import type { ReventeEvenement } from '@/gestion/types-reventes';
 import type { TranchesEvenement } from '@/gestion/types-tranches';
 import { asUser, requireRole, type EventSummary, type ManagedEvent, type Protection, type Venue } from '@/lib/api';
 
@@ -22,5 +23,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const acces = event.mine && me.access !== 'accountant' && event.status === 'published' ? await asUser<{ gates: unknown[] }>(`/organizer/events/${event.id}/gates`) : null;
   const { onglet } = await lire(searchParams);
   const tranches = onglet === 'tranches' ? ((await asUser<TranchesEvenement>(`/organizer/events/${event.id}/instalments`)) ?? undefined) : undefined;
-  return <Fiche tranches={tranches} agents={acces?.gates.length} now={new Date().getTime()} lecture={me.access === 'accountant'} bilan={bilan} onglet={onglet} protection={protection} email={email} defaultRate={defaultRate} freeGeneral={freeGeneral} promosGeneral={promosGeneral} halls={halls} event={event} owner={!!event.mine} direct base="/admin/evenements" />;
+  const revente = onglet === 'revente' ? ((await asUser<ReventeEvenement>(`/organizer/events/${event.id}/resale`)) ?? undefined) : undefined;
+  return <Fiche revente={revente} tranches={tranches} agents={acces?.gates.length} now={new Date().getTime()} lecture={me.access === 'accountant'} bilan={bilan} onglet={onglet} protection={protection} email={email} defaultRate={defaultRate} freeGeneral={freeGeneral} promosGeneral={promosGeneral} halls={halls} event={event} owner={!!event.mine} direct base="/admin/evenements" />;
 }

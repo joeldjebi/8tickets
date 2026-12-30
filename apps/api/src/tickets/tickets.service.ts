@@ -24,6 +24,7 @@ import {
 } from '../passes/holder.js';
 import { protectionOf } from '../passes/protection.js';
 import { keyName, refOf } from '../passes/seal.js';
+import { resaleStates } from '../resale/resales.js';
 
 /** Tout ce qu'il faut pour fabriquer les billets d'une commande payée. */
 export interface TicketSet {
@@ -130,12 +131,13 @@ export class TicketsService {
         };
       }),
     };
-    return { holder, protection, set };
+    const resale = await resaleStates(this.db, holder, seats, event);
+    return { holder, protection, set, resale };
   }
 
   /** Ce que l'acheteur montre sur son téléphone. */
   async screen(token: string) {
-    const { holder, protection, set } = await this.read(token);
+    const { holder, protection, set, resale } = await this.read(token);
     const { event, tickets, secured } = set;
     const used = await this.db
       .select({ seatId: checkins.seatId, at: checkins.scannedAt })
@@ -167,6 +169,8 @@ export class TicketsService {
         category: t.category,
         ref: refOf(t.id),
         sent: t.sent,
+        /** Revente possible, en cours ou faite ; absent sinon. */
+        resale: resale.get(t.id),
         qr: secured || t.sent ? null : qrPath(t.code),
         usedAt: used.find((u) => u.seatId === t.id)?.at ?? null,
       })),

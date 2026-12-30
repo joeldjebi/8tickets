@@ -74,7 +74,7 @@ export class RetrievalService {
       throw new BadRequestException(
         'Entrez une adresse e-mail, ou un numéro à 10 chiffres qui commence par 01, 05 ou 07.',
       );
-    const found = await this.upcoming(eq(orders.phone, phone));
+    const found = await this.upcoming(eq(orders.phone, phone), 'resale');
     if (!found.length)
       throw new NotFoundException(
         'Aucun billet à venir avec ce numéro. Essayez avec votre adresse e-mail.',
@@ -143,12 +143,14 @@ export class RetrievalService {
   }
 
   /** Commandes payées dont l'événement n'est pas fini, les plus récentes d'abord. */
-  private upcoming(who: SQL) {
+  private upcoming(who: SQL, ...more: 'resale'[]) {
     return this.db
       .select({ order: orders, event: events })
       .from(orders)
       .innerJoin(events, eq(events.id, orders.eventId))
-      .where(and(who, inArray(orders.status, ['paid', 'plan']), COMING()))
+      .where(
+        and(who, inArray(orders.status, ['paid', 'plan', ...more]), COMING()),
+      )
       .orderBy(desc(orders.paidAt), asc(orders.id))
       .limit(20);
   }

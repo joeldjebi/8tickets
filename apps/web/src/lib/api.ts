@@ -127,6 +127,8 @@ export interface ManagedEvent extends Omit<PublicEvent, 'coverFile' | 'ticketTyp
   /** Commission de 8Tickets sur les ventes, et ce qui revient à l'organisateur. */
   commissionXof?: number;
   netXof?: number;
+  /** Revente entre clients ouverte pour cet événement. */
+  resale?: boolean;
   /** Taux propre à l'événement, en % ; `null` : il suit celui de l'organisateur ou le taux par défaut. */
   commissionPercent?: number | null;
   /** Taux appliqué aux prochaines ventes, en %. */
@@ -315,7 +317,7 @@ export interface AttendeeRow {
   name: string | null;
   phone: string | null;
   email: string | null;
-  kind: 'achat' | 'recu' | 'invite' | 'papier';
+  kind: 'achat' | 'recu' | 'revente' | 'invite' | 'papier';
   category: string;
   seat: string;
   state: 'entres' | 'absents' | 'attendus';

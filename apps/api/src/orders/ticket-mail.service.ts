@@ -27,11 +27,12 @@ import {
   payments,
   placeCommune,
   placeName,
+  resales,
   venues,
 } from '../db/schema.js';
 import { entranceOf, placeLabel } from '../halls/plan.js';
 import { backXof } from './orders.service.js';
-import { emailOf, type Holder, seatsOf } from '../passes/holder.js';
+import { emailOf, type Holder, holderOf, seatsOf } from '../passes/holder.js';
 import { protectionOf } from '../passes/protection.js';
 import { type MailedOrder, SecurityMail, TicketsMail } from '../mail/mails.js';
 
@@ -204,12 +205,23 @@ export class TicketMailService implements OnApplicationBootstrap {
         .select({ email: passes.email, token: passes.token })
         .from(orderSeats)
         .innerJoin(passes, eq(passes.id, orderSeats.passId))
-        .where(eq(orderSeats.orderId, order.id));
+        .where(
+          // Un billet acheté en revente a sa propre commande, et son propre message.
+          and(eq(orderSeats.orderId, order.id), isNull(passes.resaleId)),
+        );
+      const refundXof = back.reduce((n, p) => n + p.xof, 0);
+      // Tous ses billets sont revendus : cette annulation ne le concerne plus.
+      const gone =
+        !refundXof &&
+        (await this.db.$count(
+          resales,
+          and(eq(resales.orderId, order.id), eq(resales.status, 'sold')),
+        ));
       const letters = [
         {
-          to: order.email,
+          to: gone ? null : order.email,
           token: order.token,
-          refundXof: back.reduce((n, p) => n + p.xof, 0) as number | null,
+          refundXof: refundXof as number | null,
         },
         ...friends.map((f) => ({
           to: f.email,
@@ -253,7 +265,7 @@ export class TicketMailService implements OnApplicationBootstrap {
       .set({ mailedAt: new Date() })
       .where(
         and(
-          eq(orders.status, 'paid'),
+          inArray(orders.status, ['paid', 'resale']),
           isNotNull(orders.email),
           isNull(orders.mailedAt),
           gt(orders.paidAt, new Date(Date.now() - RETRY_MS)),
@@ -267,7 +279,9 @@ export class TicketMailService implements OnApplicationBootstrap {
             .select()
             .from(orders)
             .where(eq(orders.id, id));
-          const [data] = await this.describe([{ order, pass: null }]);
+          const [data] = await this.describe([
+            await holderOf(this.db, order.token),
+          ]);
           data.gift = !!(await this.db.$count(
             guestPasses,
             eq(guestPasses.orderId, id),

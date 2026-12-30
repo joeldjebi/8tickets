@@ -121,7 +121,7 @@ export class ReportsService {
                  count(*) filter (where o.status in ('expired', 'cancelled') and o.paid_at is null
                     or (o.status = 'pending' and o.expires_at <= now()))::int as abandoned
             from orders o join events e on e.id = o.event_id
-           where true ${only} ${between(sql`o.created_at`, range)}`).then(
+           where o.resale_id is null ${only} ${between(sql`o.created_at`, range)}`).then(
         (r) => r[0],
       ),
     ]);
@@ -813,7 +813,7 @@ function attendees(f: Filters) {
     select * from (
       select s.id, e.id as "eventId", e.title as event, g.name as organization, e.starts_at as starts,
              i.name, case when h.id is null then o.phone end as phone, coalesce(h.email, o.email) as email,
-             case when t.seat_id is not null then 'papier' when h.id is not null then 'recu'
+             case when t.seat_id is not null then 'papier' when h.resale_id is not null then 'revente' when h.id is not null then 'recu'
                   when i.id is not null then 'invite' else 'achat' end as kind,
              s.category, s.seat, k.scanned_at as entered,
              case when k.id is not null then 'entres'
@@ -826,7 +826,7 @@ function attendees(f: Filters) {
         join events e on e.id = o.event_id
         join organizations g on g.id = e.organization_id
         left join lateral (
-          select id, email from passes
+          select id, email, resale_id from passes
            where seat_id = s.id and cancelled_at is null
            order by created_at desc limit 1) h on true
         left join guest_passes i on i.order_id = o.id

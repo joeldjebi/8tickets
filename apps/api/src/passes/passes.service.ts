@@ -26,6 +26,7 @@ import {
 } from './holder.js';
 import { masked } from './masked.js';
 import type { DeviceDto, SendDto, SignedDto } from './passes.dto.js';
+import { activeOn } from '../resale/resales.js';
 import { protectionOf } from './protection.js';
 import { isKey, keyName, refOf, signedBy } from './seal.js';
 
@@ -96,13 +97,13 @@ export class PassesService {
     const email = dto.email;
     if (email === emailOf(holder))
       throw new BadRequestException('C’est votre propre adresse e-mail.');
-    this.checkSigned(
-      holder,
-      dto,
-      `8tickets/envoi/${dto.ref}/${email}/${dto.at}`,
-    );
+    checkSigned(holder, dto, `8tickets/envoi/${dto.ref}/${email}/${dto.at}`);
     const pass = await this.db.transaction(async (tx) => {
       const seat = await this.lock(tx, holder, dto.ref);
+      if (await activeOn(tx, seat.id))
+        throw new ConflictException(
+          'Ce billet est en revente. Retirez-le de la vente pour l’envoyer.',
+        );
       const [{ n }] = await tx
         .select({ n: count() })
         .from(passes)
@@ -129,7 +130,7 @@ export class PassesService {
   /** Reprend un billet envoyé, tant que l'autre ne l'a pas mis sur son téléphone. */
   async takeBack(token: string, dto: SignedDto) {
     const holder = await this.secured(token);
-    this.checkSigned(holder, dto, `8tickets/reprise/${dto.ref}/${dto.at}`);
+    checkSigned(holder, dto, `8tickets/reprise/${dto.ref}/${dto.at}`);
     await this.db.transaction(async (tx) => {
       const seat = await this.lock(tx, holder, dto.ref, false);
       const [pass] = seat.passId
@@ -139,7 +140,11 @@ export class PassesService {
             .where(eq(passes.id, seat.passId))
             .for('update')
         : [];
-      if (!pass || pass.fromPassId !== (holder.pass?.id ?? null))
+      if (
+        !pass ||
+        pass.resaleId ||
+        pass.fromPassId !== (holder.pass?.id ?? null)
+      )
         throw new ConflictException('Ce billet n’est plus à reprendre.');
       if (pass.deviceKey)
         throw new ConflictException(
@@ -184,23 +189,6 @@ export class PassesService {
     return seat;
   }
 
-  private checkSigned(holder: Holder, dto: SignedDto, message: string) {
-    if (Math.abs(Date.now() / 1000 - dto.at) > SIGNED_S)
-      throw new BadRequestException(
-        'L’heure de ce téléphone n’est pas juste. Rechargez la page.',
-      );
-    if (
-      !signedBy(
-        deviceOf(holder),
-        message,
-        Buffer.from(dto.signature, 'base64url'),
-      )
-    )
-      throw new ForbiddenException(
-        'Faites-le depuis le téléphone qui porte ces billets.',
-      );
-  }
-
   private async secured(token: string) {
     const holder = await holderOf(this.db, token);
     if (holder.order.status !== 'paid')
@@ -237,4 +225,26 @@ export class PassesService {
       this.log.error(`Envoi d’un billet : ${String(e)}`);
     }
   }
+}
+
+/** Un geste demandé par le téléphone qui porte les billets, et par lui seul. */
+export function checkSigned(
+  holder: Holder,
+  dto: { at?: number; signature?: string },
+  message: string,
+) {
+  if (Math.abs(Date.now() / 1000 - (dto.at ?? 0)) > SIGNED_S)
+    throw new BadRequestException(
+      'L’heure de ce téléphone n’est pas juste. Rechargez la page.',
+    );
+  if (
+    !signedBy(
+      deviceOf(holder),
+      message,
+      Buffer.from(dto.signature ?? '', 'base64url'),
+    )
+  )
+    throw new ForbiddenException(
+      'Faites-le depuis le téléphone qui porte ces billets.',
+    );
 }

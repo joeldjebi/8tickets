@@ -169,7 +169,33 @@ ${button(`${site}/commande/${d.token}`, 'Suivre mon remboursement')}`
   }
 }
 
-/** Suivi d'un paiement en plusieurs fois : versement reçu, billets qui partent, rappel, remboursement. */
+/** Au super admin : un client veut revendre son billet, il attend une réponse. */
+@Injectable()
+export class ResaleAskMail implements Mailable<{
+  event: string;
+  place: string;
+  priceXof: number;
+  totalXof: number;
+}> {
+  constructor(private readonly config: ConfigService) {}
+  render(d: {
+    event: string;
+    place: string;
+    priceXof: number;
+    totalXof: number;
+  }) {
+    const site = this.config.getOrThrow<string>('WEB_ORIGIN');
+    return {
+      subject: `Revente à confirmer : ${d.event}`,
+      html: page(`<p style="margin-top:0">Un client veut revendre son billet pour <b>${esc(d.event)}</b>.</p>
+<p style="background:#FCE8EB;border-radius:12px;padding:16px 18px">Place : <b>${esc(d.place)}</b><br>Prix payé : <b>${francs(d.priceXof)}</b><br>Prix de revente : <b>${francs(d.totalXof)}</b></p>
+<p>Il ne sera en vente qu’après votre accord.</p>
+${button(`${site}/admin/reventes`, 'Répondre')}`),
+    };
+  }
+}
+
+/** Suivi d'un paiement en plusieurs fois, ou d'une revente : versement reçu, billets qui partent, rappel, remboursement. */
 @Injectable()
 export class PlanMail implements Mailable<{
   title: string;

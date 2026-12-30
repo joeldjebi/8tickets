@@ -19,7 +19,7 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
   const fichier = (format: string) => `/api/admin/payments/refunds/export?view=${faits ? 'done' : 'due'}&format=${format}${filtre}`;
   return (
     <>
-      <Titre titre="Remboursements">Événements annulés, paiements en plusieurs fois arrêtés, et paiements arrivés trop tard, en double ou inexacts. Rendez l’argent chez le prestataire, puis notez-le ici : le client le voit sur sa page.</Titre>
+      <Titre titre="Remboursements">Événements annulés, billets revendus, paiements en plusieurs fois arrêtés, et paiements arrivés trop tard, en double ou inexacts. Rendez l’argent chez le prestataire, puis notez-le ici : le client le voit sur sa page.</Titre>
       <Onglets
         chemin={evenement ? vers(CHEMIN, { evenement }) : CHEMIN}
         actif={faits ? 'faits' : 'afaire'}

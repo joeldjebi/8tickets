@@ -8,6 +8,7 @@ import { Hall } from './hall.js';
 import { telecharger } from './telecharger.js';
 import { brancherSuivi, choix, details, fini, MOYENS, suivi as suiviTranches, verse, verser } from './tranches.js';
 import { arrivee, brancherPartage, brancherPromo, codePromo, lienAgenda, lienCarte, partage, prevenir, venuDe } from './vendre.js';
+import { reventes, vendus } from './revente.js';
 import { pied, vedette } from './vedette.js';
 
 /**
@@ -119,6 +120,24 @@ export function startSite(root, { events: data, options, order }) {
     for (const b of h.B) b.free = b.seats.filter((s) => !s.sold).length;
     return h;
   };
+  /** Billets rendus par des spectateurs, sur la page de l'événement et celle des places. */
+  function revente() {
+    const e = EV[S.e],
+      o = S.order;
+    if (e.mine || e.annule) return;
+    return reventes($(page === 'places' ? '#reventes' : '#revente'), e.slug, {
+      F,
+      gardee: o?.resale && o.status === 'pending' && o.event === e.slug && S.end > Date.now() ? o : null,
+      suite: () => nav('paiement'),
+      prendre: async (id) => {
+        S.tranche = false;
+        S.verse = 0;
+        S.promo = '';
+        commande(await send(`/events/${e.slug}/resales/${id}/order`, 'POST', { replaces: S.order?.status === 'pending' ? S.order.token : undefined }));
+        nav('paiement');
+      },
+    });
+  }
   async function actualise(i) {
     const e = EV[i];
     if (e.mine) return;
@@ -1043,10 +1062,11 @@ export function startSite(root, { events: data, options, order }) {
       let cat = -1;
       $('#evenement').innerHTML =
         `<div class="ev" style="${vars(e)}"><svg class="ondes" viewBox="-500 -500 1000 1000" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<circle r="${190 + i * 38}" stroke-width="${9 - i * 0.6}" stroke="${i % 2 ? 'var(--acc)' : 'var(--hi)'}" stroke-dasharray="0 ${18 + i}" style="--t:${46 + i * 7}s;--s:${i % 2 ? 1 : -1};--i:${i}"/>`).join('')}</svg>
-        <div class="ev-c"><div class="tilt">${cover(S.e, 'vt')}</div></div><div class="ev-t"><p class="when">${date(e)}, ${e.h}</p><h1>${esc(e.n)}</h1>${e.annule ? `<p class="annule"><b>Cet événement est annulé.</b> ${esc(e.annule)}</p>` : `<p>${esc(e.x)}</p>`}<div class="buy">${e.annule ? '<button class="btn" data-home>Voir les autres événements</button>' : `<button class="btn" data-go="places">${e.ferme ? (e.libre ? 'Voir les catégories' : 'Découvrir la salle') : 'Choisir mes places'}</button>`}<span id="libres"></span></div><div id="attendre"></div>${e.mine || e.annule ? '' : `<div class="autour">${partage(e, date(e))}</div>`}</div></div>
+        <div class="ev-c"><div class="tilt">${cover(S.e, 'vt')}</div></div><div class="ev-t"><p class="when">${date(e)}, ${e.h}</p><h1>${esc(e.n)}</h1>${e.annule ? `<p class="annule"><b>Cet événement est annulé.</b> ${esc(e.annule)}</p>` : `<p>${esc(e.x)}</p>`}<div class="buy">${e.annule ? '<button class="btn" data-home>Voir les autres événements</button>' : `<button class="btn" data-go="places">${e.ferme ? (e.libre ? 'Voir les catégories' : 'Découvrir la salle') : 'Choisir mes places'}</button>`}<span id="libres"></span></div><div id="revente"></div><div id="attendre"></div>${e.mine || e.annule ? '' : `<div class="autour">${partage(e, date(e))}</div>`}</div></div>
         <div class="salle"><div class="salle-t"><h2>${e.libre ? 'Comparez les catégories' : 'Comparez la vue avant de choisir'}</h2><p>${e.libre ? 'Les places ne sont pas numérotées : vous vous installez librement dans votre catégorie. Vue indicative.' : 'Touchez une catégorie : la caméra s’assoit à votre place.'}</p><div class="vues">${e.c.map((c, i) => `<button data-cat="${i}" aria-pressed="false"><i style="background:${e.col[i]}"></i><span>${esc(c)}</span><b>${F(e.p[i])}</b></button>`).join('')}</div>${e.annule ? '' : `<button class="btn or" data-go="places">${e.libre ? (e.ferme ? 'Voir les catégories' : 'Choisir mes places') : 'Ouvrir le plan de salle'}</button>`}</div><div class="salle-v"><canvas id="teaser" aria-label="Vue animée de la salle"></canvas><p id="leg">Vue d’ensemble</p></div></div>
         <div class="infos"><div><span>Lieu</span><b>${esc(e.l)}</b>${e.mine || e.annule ? '' : lienCarte(e)}</div><div><span>Ouverture des portes</span><b>${e.o}</b>${e.mine || e.annule ? '' : lienAgenda(e)}</div><div><span>Votre billet</span><b>QR code sur le téléphone</b></div><div><span>Organisé par</span><b>${esc(e.org)}</b></div></div>`;
       if (e.mine || e.ferme || PRISES.has(e.slug)) libres();
+      revente();
       teaser = view($('#teaser'), { auto: true, dim: (s) => cat >= 0 && !s.sold && s.cat !== cat });
       $$('[data-cat]').forEach(
         (b) =>
@@ -1080,7 +1100,7 @@ export function startSite(root, { events: data, options, order }) {
           e.libre && !e.ferme
             ? `<ul class="quantites">${e.c.map((c, i) => `<li><i style="background:${e.col[i]}"></i><span><b>${esc(c)}</b><span>${F(e.p[i])}${e.fois[i] ? ', en plusieurs fois possible' : ''}</span><small data-reste="${i}"></small></span><button data-moins="${i}" aria-label="Retirer une place ${esc(c)}">−</button><output data-nb="${i}" aria-label="Places ${esc(c)}">0</output><button data-plus="${i}" aria-label="Ajouter une place ${esc(c)}">+</button></li>`).join('')}</ul>`
             : `<ul class="key">${e.c.map((c, i) => `<li><i style="background:${e.col[i]}"></i><span>${esc(c)}${e.fois[i] ? '<small>Payable en plusieurs fois</small>' : ''}</span><b>${F(e.p[i])}</b></li>`).join('')}</ul>`
-        }<ul id="sel"></ul><div id="sum"></div><button class="btn or" id="topay" data-go="paiement"></button></aside>`;
+        }<div id="reventes"></div><ul id="sel"></ul><div id="sum"></div><button class="btn or" id="topay" data-go="paiement"></button></aside>`;
       V = view($('#plan'), { pad: true, labels: true, intro: true, cy: 0.54, sel: () => S.seats });
       mini = view($('#peek'), { sel: () => S.seats });
       peek =
@@ -1092,6 +1112,7 @@ export function startSite(root, { events: data, options, order }) {
       bind(hl, e);
       side();
       hint();
+      revente();
     },
     paiement(erreur) {
       const e = EV[S.e],
@@ -1128,9 +1149,9 @@ export function startSite(root, { events: data, options, order }) {
       const gratuit = !o.totalXof;
       if (!PAY[S.pay]) S.pay = 0;
       $('#paiement').innerHTML =
-        `<form id="payform">${enCours ? suiviTranches(o, o.seats.map(placeDe).join(' ; '), F) : `<p class="hold">Places gardées pendant <b id="clock"></b></p><h1 class="somme">${[...F(o.totalXof)].map((c, i) => `<i style="--n:${i}">${c}</i>`).join('')}</h1>${choix(o, tranche, S.verse, F)}`}<div class="methods${LOGOS ? ' logos' : ''}" role="radiogroup" aria-label="Moyen de paiement">${gratuit ? '' : PAY.map(([n, c, k], i) => `<label style="--c:${c};--k:${k}"><input type="radio" name="pay" id="pay${i}" value="${i}" ${i === S.pay ? 'checked' : ''}><span class="way">${mark(WAYS[i])}<span${LOGOS ? ' class="vh"' : ''}>${n}</span></span></label>`).join('')}</div>
+        `<form id="payform">${enCours ? suiviTranches(o, o.seats.map(placeDe).join(' ; '), F) : `<p class="hold">${o.seats.length > 1 ? 'Places gardées' : 'Place gardée'} pendant <b id="clock"></b></p><h1 class="somme">${[...F(o.totalXof)].map((c, i) => `<i style="--n:${i}">${c}</i>`).join('')}</h1>${choix(o, tranche, S.verse, F)}`}<div class="methods${LOGOS ? ' logos' : ''}" role="radiogroup" aria-label="Moyen de paiement">${gratuit ? '' : PAY.map(([n, c, k], i) => `<label style="--c:${c};--k:${k}"><input type="radio" name="pay" id="pay${i}" value="${i}" ${i === S.pay ? 'checked' : ''}><span class="way">${mark(WAYS[i])}<span${LOGOS ? ' class="vh"' : ''}>${n}</span></span></label>`).join('')}</div>
         <div class="ligne">${enCours ? verser(o, S.verse, F) : `<label class="tel mail" for="mail"><span>${o.seats.length > 1 ? 'E-mail pour recevoir vos billets' : 'E-mail pour recevoir votre billet'}${o.emailRequired || tranche ? '' : ' (facultatif)'}</span><input id="mail" type="email" autocomplete="email" maxlength="200" placeholder="nom@exemple.com" value="${esc(S.mail)}" ${o.emailRequired || tranche ? 'required' : ''}><small>${tranche ? 'Vous y recevrez aussi le suivi de vos versements.' : 'Il sert aussi à les retrouver si vous changez de téléphone.'}</small></label>`}<label class="tel" for="tel"><span>${gratuit ? 'Votre numéro' : 'Numéro Mobile Money'}</span><input id="tel" inputmode="tel" autocomplete="off" placeholder="07 00 00 00 00" value="${esc(S.tel)}"></label><p class="cardnote" hidden>Vous passerez par une page bancaire sécurisée.</p><button class="btn">${gratuit ? 'Confirmer' : tranche ? 'Verser' : 'Payer'}</button></div><p class="demo" role="status"></p>${TEXTES_VISIBLES ? `<p class="demo">En ${gratuit ? 'confirmant' : 'payant'}, vous acceptez les <a href="/conditions-de-vente" target="_blank">conditions de vente</a>.</p>` : ''}${enCours ? details(o, F) : ''}</form>
-        <div class="recap"><div>${cover(S.e, 'vt')}</div><ul><li><b>${esc(e.n)}</b></li>${o.seats.map((s) => `<li><span>${placeDe(s)}</span><span>${F(s.fullXof ?? s.priceXof)}</span></li>`).join('')}<li><span>Frais de commande</span><span>${F(o.feeXof)}</span></li></ul>${enCours ? '' : codePromo(o, F)}</div>`;
+        <div class="recap"><div>${cover(S.e, 'vt')}</div><ul><li><b>${esc(e.n)}</b></li>${o.seats.map((s) => `<li><span>${placeDe(s)}</span><span>${F(s.fullXof ?? s.priceXof)}</span></li>`).join('')}<li><span>${o.resale ? 'Frais de revente' : 'Frais de commande'}</span><span>${F(o.feeXof)}</span></li>${o.resale ? '<li class="rendu">Billet en revente, confirmé par 8Tickets. Il sera à votre nom et ne pourra pas être revendu.</li>' : ''}</ul>${enCours ? '' : codePromo(o, F)}</div>`;
       if (enCours)
         brancherSuivi($('#paiement'), o, (n, erreur) => {
           if (page !== 'paiement' || S.order?.token !== o.token) return;
@@ -1414,6 +1435,8 @@ export function startSite(root, { events: data, options, order }) {
           )
           .join('')
       : '';
+    // Il a choisi des places neuves : le bouton pour payer reste sous le doigt.
+    $('#reventes').hidden = n > 0;
     $('#sum').innerHTML = n
       ? `<span>${total() ? `Frais inclus, ${F(FEE)}` : 'Entrée gratuite'}</span><strong>${F(total())}</strong>`
       : '';
@@ -1435,7 +1458,9 @@ export function startSite(root, { events: data, options, order }) {
     if (i !== S.e) hall = null;
     Object.assign(S, { e: i, order: o, done: o.status === 'paid', end: Date.now() + o.expiresIn * 1000 });
     const ids = o.seats.map((s) => s.id);
-    if (EV[i].libre) {
+    // Une place en revente ne vient pas du plan : rien à y montrer comme choisi.
+    if (o.resale) S.seats = [];
+    else if (EV[i].libre) {
       // Le serveur attribue ses propres numéros : seul le nombre par zone compte ici.
       const avant = S.seats;
       S.seats = laSalle().B.flatMap((b) =>
@@ -1593,12 +1618,13 @@ export function startSite(root, { events: data, options, order }) {
     const e = EV[S.e],
       o = S.order,
       seats = o.seats,
-      n = seats.length;
+      n = seats.length,
+      v = vendus(o, F);
     document.body.style.cssText = ROUGE;
     $('#paiement').style.cssText = '';
     document.body.classList.add('surcouleur');
     $('#paiement').innerHTML =
-      `<div class="ok"><h1>${n > 1 ? 'Vos billets sont prêts' : 'Votre billet est prêt'}</h1><p>${o.receivedFrom == null ? '' : `<b>${recuDe(o)}</b><br>`}${o.secured ? `Ouvrez-${n > 1 ? 'les' : 'le'} sur le téléphone que vous aurez à l’entrée : ${n > 1 ? 'ils ne s’affichent' : 'il ne s’affiche'} que sur un seul. Le QR code apparaîtra le ${jourHeure(o.revealAt)}.` : `Montrez le QR code à l’entrée. Portes à ${e.o}.`}${S.order.sentTo ? `<br>${n > 1 ? 'Ils sont' : 'Il est'} aussi envoyé${n > 1 ? 's' : ''} à ${esc(S.order.sentTo)}.` : ''}</p><div class="out">${seats.map((s, i) => `<div style="--i:${i};--r:${(i - (n - 1) / 2) * 2.4}deg">${ticket(S.e, placeDe(s), s.qr, s.sent ? 'Envoyé' : o.secured ? 'QR code sur votre téléphone' : '', s.entrance)}</div>`).join('')}</div><div class="garder"><a class="btn" href="/billet/${S.order.token}">${o.secured ? `Ouvrir ${n > 1 ? 'mes billets' : 'mon billet'}` : 'Présenter à l’entrée'}</a><a class="btn" href="/api/orders/${S.order.token}/tickets/pdf" download>Télécharger ${o.secured ? 'le reçu' : 'en PDF'}</a></div><p class="note" role="alert" hidden></p><div class="autour">${lienAgenda(e)}${lienCarte(e)}${partage(e, date(e))}</div><button class="btn ligne2" data-home>Voir d’autres événements</button></div>`;
+      `<div class="ok"><h1>${v?.tous ? v.titre : n > 1 ? 'Vos billets sont prêts' : 'Votre billet est prêt'}</h1>${v ? `<p>${v.tous ? '' : `<b>${v.titre}.</b> `}${v.texte}</p>` : ''}${v?.tous ? '<p>L’ancien billet ne marche plus.</p>' : `<p>${o.receivedFrom == null ? '' : `<b>${recuDe(o)}</b><br>`}${o.secured ? `Ouvrez-${n > 1 ? 'les' : 'le'} sur le téléphone que vous aurez à l’entrée : ${n > 1 ? 'ils ne s’affichent' : 'il ne s’affiche'} que sur un seul. Le QR code apparaîtra le ${jourHeure(o.revealAt)}.` : `Montrez le QR code à l’entrée. Portes à ${e.o}.`}${S.order.sentTo ? `<br>${n > 1 ? 'Ils sont' : 'Il est'} aussi envoyé${n > 1 ? 's' : ''} à ${esc(S.order.sentTo)}.` : ''}</p>`}<div class="out">${seats.map((s, i) => `<div style="--i:${i};--r:${(i - (n - 1) / 2) * 2.4}deg">${ticket(S.e, placeDe(s), s.qr, s.resale?.state === 'sold' ? 'Revendu' : s.sent ? 'Envoyé' : o.secured ? 'QR code sur votre téléphone' : '', s.entrance)}</div>`).join('')}</div>${v?.tous ? '' : `<div class="garder"><a class="btn" href="/billet/${S.order.token}">${o.secured ? `Ouvrir ${n > 1 ? 'mes billets' : 'mon billet'}` : 'Présenter à l’entrée'}</a><a class="btn" href="/api/orders/${S.order.token}/tickets/pdf" download>Télécharger ${o.secured ? 'le reçu' : 'en PDF'}</a></div>`}<p class="note" role="alert" hidden></p>${seats.some((s) => s.resale?.state === 'possible') ? `<p class="empeche">Un empêchement ? <a href="/billet/${o.token}">Revendre ${n > 1 ? 'un billet' : 'mon billet'}</a></p>` : ''}${v?.tous ? '' : `<div class="autour">${lienAgenda(e)}${lienCarte(e)}${partage(e, date(e))}</div>`}<button class="btn ligne2" data-home>Voir d’autres événements</button></div>`;
     document.body.dataset.ok = 1;
     portefeuilles();
   }
@@ -1957,7 +1983,10 @@ export function startSite(root, { events: data, options, order }) {
     show();
   }
   const suivi = setInterval(() => {
-    if (page === 'places' && !document.hidden) actualise(S.e).catch(() => {});
+    if (page === 'places' && !document.hidden) {
+      actualise(S.e).catch(() => {});
+      revente();
+    }
   }, 15000);
   // Retour arrière depuis la page du prestataire : le navigateur ressort la page telle quelle.
   addEventListener('pageshow', (x) => x.persisted && page === 'paiement' && location.reload(), on);

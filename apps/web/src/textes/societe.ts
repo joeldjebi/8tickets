@@ -23,7 +23,7 @@ const connu = {
 /** Choix du propriétaire du site, le 29/12/2026. */
 const FACULTATIF: Champ[] = ['nom', 'capital', 'rccm', 'ncc', 'artci'];
 /** Date affichée en tête des textes. */
-export const MISE_A_JOUR = '29 décembre 2026';
+export const MISE_A_JOUR = '30 décembre 2026';
 
 export const COMPLET = (Object.keys(connu) as Champ[]).every((c) => connu[c] || FACULTATIF.includes(c));
 /** Les textes sont-ils visibles ici ? En production, seulement sans ligne obligatoire vide. */

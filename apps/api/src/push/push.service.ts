@@ -129,6 +129,8 @@ export class PushService
           eq(events.status, 'cancelled'),
           gt(events.cancelledAt, new Date(Date.now() - 7 * 86_400_000)),
           isNotNull(orders.paidAt),
+          // Le billet acheté en revente a sa propre ligne, avec son porteur.
+          isNull(orders.resaleId),
           isNull(pushDevices.cancelToldAt),
         ),
       );
@@ -139,7 +141,7 @@ export class PushService
         { cancelToldAt: new Date() },
         {
           title: `Annulé : ${event.title}`,
-          body: `${event.cancelReason} Vos billets ne permettent plus d’entrer.${pass ? '' : ' Ouvrez votre billet pour suivre le remboursement.'}`,
+          body: `${event.cancelReason} Vos billets ne permettent plus d’entrer.${pass && !pass.resaleId ? '' : ' Ouvrez votre billet pour suivre le remboursement.'}`,
         },
       );
   }

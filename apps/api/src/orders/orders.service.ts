@@ -16,6 +16,7 @@ import {
   orders,
   orderSeats,
   payments,
+  resales,
   settings,
   ticketTypes,
   trackLinks,
@@ -40,6 +41,13 @@ import {
   promoCode,
   promoHolds,
 } from '../sell/promos.js';
+
+import {
+  boughtSeat,
+  completeResale,
+  onOffer,
+  resaleStates,
+} from '../resale/resales.js';
 
 const HOLD_MS = 10 * 60_000;
 /** Ce qui revient au client : tout le paiement, ou la part prévue par les règles des versements. */
@@ -184,6 +192,49 @@ export class OrdersService {
     return this.view(token);
   }
 
+  /** Billets en revente qu'on peut prendre maintenant. */
+  async resales(slug: string) {
+    return onOffer(this.db, (await this.event(this.db, slug)).row);
+  }
+
+  /** Retient un billet en revente, dix minutes comme les autres. */
+  async createResale(slug: string, id: string, replaces?: string) {
+    const token = randomBytes(24).toString('base64url');
+    await this.releaseExpired();
+    await this.db.transaction(async (tx) => {
+      const event = await this.event(tx, slug, true);
+      if (replaces) await this.cancel(tx, replaces);
+      // Le vendeur ne peut pas le retirer pendant qu'on le retient.
+      await tx
+        .select({ id: resales.id })
+        .from(resales)
+        .where(eq(resales.id, id))
+        .for('update');
+      const offer = (await onOffer(tx, event.row)).find((r) => r.id === id);
+      const [order] = offer
+        ? await tx
+            .insert(orders)
+            .values({
+              token,
+              eventId: event.id,
+              resaleId: id,
+              // Le prix de départ, plus les frais de revente : rien d'autre à payer.
+              feeXof: offer.feeXof,
+              totalXof: offer.totalXof,
+              expiresAt: new Date(Date.now() + HOLD_MS),
+            })
+            // Un autre acheteur l'a pris au même instant.
+            .onConflictDoNothing()
+            .returning()
+        : [];
+      if (!order)
+        throw new ConflictException(
+          'Ce billet vient d’être pris. Regardez s’il y en a un autre en revente.',
+        );
+    });
+    return this.view(token);
+  }
+
   /**
    * Debout, une place en vaut une autre : si le numéro demandé vient de partir,
    * on en donne un autre de la même zone.
@@ -239,13 +290,24 @@ export class OrdersService {
       .select()
       .from(events)
       .where(eq(events.id, order.eventId));
+    // Achat d'un billet en revente : sa propre commande, tant qu'il n'est pas payé et après.
+    const [resold] = pass?.resaleId
+      ? await this.db.select().from(orders).where(eq(orders.token, token))
+      : order.resaleId
+        ? [order]
+        : [];
     const [seats, protection, receivedFrom] = await Promise.all([
-      seatsOf(this.db, holder),
+      order.resaleId
+        ? boughtSeat(this.db, order.resaleId).then(({ seat }) => [
+            { seat, sent: null },
+          ])
+        : seatsOf(this.db, holder),
       protectionOf(this.db, event),
       senderOf(this.db, holder),
     ]);
     const paid = order.status === 'paid';
     const email = emailOf(holder);
+    const selling = await resaleStates(this.db, holder, seats, event);
     const left = Math.max(
       0,
       Math.ceil((order.expiresAt.getTime() - Date.now()) / 1000),
@@ -253,7 +315,7 @@ export class OrdersService {
     // Argent reçu mais places parties : l'acheteur doit le savoir.
     // Un billet reçu d'un ami n'a rien coûté à son porteur.
     const refunds =
-      paid || pass
+      paid || (pass && !resold)
         ? []
         : await this.db
             .select({
@@ -264,13 +326,14 @@ export class OrdersService {
             .from(payments)
             .where(
               and(
-                eq(payments.orderId, order.id),
+                eq(payments.orderId, (resold ?? order).id),
                 inArray(payments.status, ['refund_due', 'refunded']),
               ),
             );
-    const { offer, plan } = pass
-      ? { offer: null, plan: null }
-      : await planView(this.db, order, event);
+    const { offer, plan } =
+      pass || resold
+        ? { offer: null, plan: null }
+        : await planView(this.db, order, event);
     return {
       token,
       event: event.slug,
@@ -296,9 +359,15 @@ export class OrdersService {
           }
         : null,
       expiresIn: left,
-      feeXof: pass ? 0 : order.feeXof,
-      totalXof: pass ? seats[0].seat.priceXof : order.totalXof,
-      ...(pass
+      /** Billet acheté en revente : `feeXof` porte les frais de revente. */
+      resale: !!resold,
+      feeXof: resold ? resold.feeXof : pass ? 0 : order.feeXof,
+      totalXof: resold
+        ? resold.totalXof
+        : pass
+          ? seats[0].seat.priceXof
+          : order.totalXof,
+      ...(pass || resold
         ? {}
         : {
             /** Code promo appliqué, et ce qu'il retire. */
@@ -310,6 +379,7 @@ export class OrdersService {
               (await hasPromos(this.db, order.eventId)),
           }),
       emailRequired:
+        !!resold ||
         protection.secured ||
         (event.emailRequired ?? (await this.emailRequired())),
       /** Billets renforcés : pas de QR code ici, le téléphone porteur le fabrique. */
@@ -319,7 +389,7 @@ export class OrdersService {
             now: new Date(),
             revealAt: protection.revealAt,
             device: keyName(deviceOf(holder)),
-            received: !!pass,
+            received: !!pass && !resold,
           }
         : {}),
       /** Billet reçu : de qui, masqué. */
@@ -330,7 +400,7 @@ export class OrdersService {
         id: s.seat,
         category: s.category,
         priceXof: s.priceXof,
-        ...(s.discountXof && !pass
+        ...(s.discountXof && !pass && !resold
           ? { fullXof: s.priceXof + s.discountXof }
           : {}),
         entrance: entranceOf(event, s.seat, s.category),
@@ -341,6 +411,7 @@ export class OrdersService {
             : protection.secured
               ? { ref: refOf(s.id) }
               : { code: s.code, qr: qrPath(s.code) }),
+        ...(selling.has(s.id) ? { resale: selling.get(s.id) } : {}),
       })),
     };
   }
@@ -362,7 +433,10 @@ export class OrdersService {
   }
 
   /** Sans e-mail alors qu'il est exigé, l'achat s'arrête avant tout paiement. */
-  async checkEmail(eventId: string, email: string | null | undefined) {
+  async checkEmail(
+    { eventId, resaleId }: typeof orders.$inferSelect,
+    email: string | null | undefined,
+  ) {
     if (email) return;
     const [event] = await this.db
       .select()
@@ -370,6 +444,8 @@ export class OrdersService {
       .where(eq(events.id, eventId));
     // Sans e-mail, un billet renforcé ne pourrait pas changer de téléphone.
     if (
+      // Le billet revendu porte l'adresse de son nouveau propriétaire.
+      resaleId ||
       (await protectionOf(this.db, event)).secured ||
       (event.emailRequired ?? (await this.emailRequired()))
     )
@@ -425,6 +501,7 @@ export class OrdersService {
       .where(eq(orders.id, orderId))
       .for('update');
     if (order.status === 'paid') return false;
+    if (order.resaleId) return completeResale(tx, order);
     if (!(await this.reclaim(tx, order))) return false;
     await tx
       .update(orders)
@@ -545,6 +622,7 @@ export class OrdersService {
       .orderBy(asc(ticketTypes.position));
     return {
       id: event.id,
+      row: event,
       types,
       plan: event.plan,
       zones: event.zones,

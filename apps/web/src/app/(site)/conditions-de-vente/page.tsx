@@ -45,8 +45,17 @@ export default function Page() {
       <p>Un QR code n’ouvre l’entrée qu’une fois : la première personne qui le présente entre. Ne publiez pas votre billet et ne partagez pas le lien de votre commande, car il donne accès aux billets.</p>
       <p>Gardez ce lien ou téléchargez vos billets dès l’achat. En cas de perte, touchez « J’ai déjà un billet » : un code est envoyé à l’adresse e-mail donnée à l’achat. Si vous n’en avez pas donné, écrivez-nous avec le numéro de téléphone utilisé pour payer.</p>
 
-      <h2>6. Échange et rétractation</h2>
-      <p>Un billet correspond à une place retenue à une date précise. En dehors des cas prévus à l’article 7, il n’est ni repris ni échangé, sauf si la loi vous donne le droit de vous rétracter. Dans ce cas, ce droit s’applique, et vous l’exercez en nous écrivant à l’adresse de l’article 10.</p>
+      <h2>6. Échange, rétractation et revente</h2>
+      <p>Un billet correspond à une place retenue à une date précise. En dehors des cas prévus à l’article 7, il n’est ni repris ni échangé, sauf par la revente décrite ci-dessous ou si la loi vous donne le droit de vous rétracter. Dans ce cas, ce droit s’applique, et vous l’exercez en nous écrivant à l’adresse de l’article 10.</p>
+
+      <p>
+        <b>Revendre son billet.</b> Pour certains événements, vous pouvez demander la revente d’un billet que vous avez payé et qui n’a pas servi. Vous voyez avant de demander la somme que vous récupérez : le prix payé pour la place, moins les frais de l’opérateur affichés. Les frais de commande de votre achat ne sont pas rendus. 8Tickets peut refuser une demande, en vous disant pourquoi.
+      </p>
+      <p>8Tickets sert d’intermédiaire : nous proposons la place, encaissons l’acheteur et vous reversons votre part. La revente n’est pas garantie. Tant que la place n’est pas achetée, votre billet reste valable et vous pouvez le retirer de la vente, sauf pendant qu’un acheteur paie. Si elle n’est pas achetée avant l’heure limite affichée, vous gardez votre billet. Si elle est achetée, votre billet est annulé pour de bon et nous vous remboursons dans les 30 jours.</p>
+      <p>
+        <b>Acheter un billet en revente.</b> Le prix comprend le prix de départ et des frais de revente gardés par 8Tickets. Les deux sont affichés à part, avec le total, avant de payer. Un nouveau billet est créé pour vous et l’ancien ne marche plus. Ce billet ne peut pas être revendu une deuxième fois. Si l’événement est annulé, vous êtes remboursé du prix et des frais de revente.
+      </p>
+      <p>Revendre un billet 8Tickets par un autre moyen n’offre aucune garantie à l’acheteur : nous ne pouvons pas vérifier un billet vendu ailleurs.</p>
 
       <h2>7. Annulation, report ou changement</h2>
       <ul>

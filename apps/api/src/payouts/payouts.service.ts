@@ -132,7 +132,8 @@ export class PayoutsService {
       select e.id, e.title, ${iso(sql`e.starts_at`)} as "startsAt",
              (e.status = 'cancelled') as cancelled, (e.starts_at <= now()) as past,
              g.id as "orgId", g.name as organization,
-             (s.net - f.fees) as "netXof", p.paid as "paidXof", (s.net - f.fees - p.paid) as "dueXof"
+             (s.net - f.fees + r.part) as "netXof", p.paid as "paidXof",
+             (s.net - f.fees + r.part - p.paid) as "dueXof"
         from events e
         join organizations g on g.id = e.organization_id
         cross join lateral (
@@ -143,6 +144,10 @@ export class PayoutsService {
           select coalesce(sum(i.organizer_fee_xof), 0)::float8 as fees
             from instalment_plans i join orders o on o.id = i.order_id
            where o.event_id = e.id and i.organizer_fee_xof > 0) f
+        cross join lateral (
+          -- Part des frais de revente laissée à l'organisateur. Annulé, l'acheteur est remboursé de tout.
+          select coalesce(sum(organizer_xof), 0)::float8 as part from resales
+           where event_id = e.id and status = 'sold' and e.status <> 'cancelled') r
         cross join lateral (
           select coalesce(sum(amount_xof), 0)::float8 as paid
             from payouts where event_id = e.id and cancelled_at is null) p

@@ -16,7 +16,22 @@ interface Billet {
   usedAt: string | null;
   /** Envoyé à quelqu'un d'autre. */
   sent: { to: string; canTakeBack: boolean } | null;
+  /** Absent quand la revente n'est pas possible pour ce billet. */
+  resale?: Revente;
 }
+interface Revente {
+  state: 'possible' | 'requested' | 'listed' | 'buying' | 'sold';
+  priceXof: number;
+  feeXof: number;
+  backXof: number;
+  totalXof: number;
+  closesAt: string;
+  reason: string | null;
+  refundedAt: string | null;
+  /** 8Tickets confirme chaque demande avant de la publier. */
+  manual: boolean;
+}
+const F = (n: number) => `${n.toLocaleString('fr-FR')}\u00a0F`;
 export interface Billets {
   event: { title: string; venue: string; commune: string; startsAt: string; doorsAt: string; coverFile: string };
   tickets: Billet[];
@@ -29,7 +44,7 @@ export interface Billets {
   /** Billet reçu : de qui, masqué. Vide sans e-mail connu. */
   receivedFrom?: string | null;
 }
-type Panneau = { quoi: 'envoi'; ref: string; place: string } | { quoi: 'code'; id: string; sentTo: string } | null;
+type Panneau = { quoi: 'envoi'; ref: string; place: string } | { quoi: 'revente'; t: Billet } | { quoi: 'code'; id: string; sentTo: string } | null;
 
 async function demander<T = Billets>(token: string, chemin: string, corps?: object): Promise<T> {
   const res = await fetch(`/api/orders/${token}/${chemin}`, {
@@ -136,7 +151,28 @@ export function PageBillet({ token, billets }: { token: string; billets: Billets
 
   const ici = !secured || (!!cle && b.device === cle.nom);
   const visible = !secured || (!!temps && temps >= Date.parse(b.revealAt!));
+  const revendre = (t: Billet) =>
+    agir(async () => {
+      await demander(token, 'resale', secured ? await signe('revente', t.ref) : { ref: t.ref });
+      await relire();
+    });
+  const garderBillet = (t: Billet) =>
+    agir(async () => {
+      await demander(token, 'resale/withdraw', { ref: t.ref });
+      await relire();
+    });
   const dedans = (t: Billet) => {
+    if (t.resale?.state === 'sold')
+      return (
+        <div className="etat">
+          <b>Billet revendu</b>
+          <p>
+            {t.resale.refundedAt ? 'Nous vous avons remboursé ' : 'Nous vous remboursons '}
+            <strong className="rendu">{F(t.resale.backXof)}</strong>
+          </p>
+          <p>{t.resale.refundedAt ? 'Ce billet n’ouvre plus l’entrée.' : 'Ce billet n’ouvre plus l’entrée. Un e-mail vous préviendra quand l’argent est parti.'}</p>
+        </div>
+      );
     if (t.sent)
       return (
         <div className="etat">
@@ -244,16 +280,49 @@ export function PageBillet({ token, billets }: { token: string; billets: Billets
             <strong>{t.place}</strong>
             <p>{t.category}</p>
             {t.entrance && <p className="parou">{t.entrance}</p>}
-            {envoyable && !t.sent && !t.usedAt && (
-              <button
-                className="lien"
-                onClick={() => {
-                  setErreur('');
-                  setPanneau({ quoi: 'envoi', ref: t.ref, place: t.place });
-                }}
-              >
-                Envoyer à un ami
-              </button>
+            {t.resale && ['requested', 'listed', 'buying'].includes(t.resale.state) ? (
+              <div className="revente">
+                <b>{t.resale.state === 'requested' ? 'Revente demandée' : t.resale.state === 'buying' ? 'Un acheteur est en train de payer' : 'En vente'}</b>
+                <p>
+                  {t.resale.state === 'requested' ? 'Nous la vérifions. ' : ''}
+                  {t.resale.state === 'buying'
+                    ? `Vous récupérez ${F(t.resale.backXof)} si le paiement aboutit.`
+                    : `Votre billet reste valable. S’il est acheté avant le ${jour(t.resale.closesAt)} à ${heure(t.resale.closesAt)}, vous récupérez ${F(t.resale.backXof)}.`}
+                </p>
+                {t.resale.state !== 'buying' && (
+                  <button className="lien" disabled={occupe} onClick={() => garderBillet(t)}>
+                    Retirer de la vente
+                  </button>
+                )}
+              </div>
+            ) : (
+              !t.sent &&
+              !t.usedAt && (
+                <div className="choix">
+                  {envoyable && (
+                    <button
+                      className="lien"
+                      onClick={() => {
+                        setErreur('');
+                        setPanneau({ quoi: 'envoi', ref: t.ref, place: t.place });
+                      }}
+                    >
+                      Envoyer à un ami
+                    </button>
+                  )}
+                  {t.resale?.state === 'possible' && (!secured || envoyable) && (
+                    <button
+                      className="lien"
+                      onClick={() => {
+                        setErreur('');
+                        setPanneau({ quoi: 'revente', t });
+                      }}
+                    >
+                      Revendre
+                    </button>
+                  )}
+                </div>
+              )
             )}
           </article>
         ))}
@@ -285,43 +354,95 @@ export function PageBillet({ token, billets }: { token: string; billets: Billets
         </a>
       )}
       {panneau && (
-        <Feuille titre={panneau.quoi === 'envoi' ? 'Envoyer à un ami' : 'Entrez le code'} onClose={() => setPanneau(null)}>
-          <form
-            className="saisie"
-            onSubmit={(x) => {
-              x.preventDefault();
-              const v = String(new FormData(x.currentTarget).get('v')).trim();
-              if (panneau.quoi === 'code') return void activer({ request: panneau.id, code: v });
-              void agir(async () => recevoir(await demander(token, 'send', await signe('envoi', panneau.ref, v.toLowerCase()))));
-            }}
-          >
-            {panneau.quoi === 'envoi' ? (
-              <>
-                <p>
-                  <b>{panneau.place}</b> quittera ce téléphone et n’ouvrira l’entrée que sur celui de votre ami.
-                </p>
-                <label>
-                  E-mail de votre ami
-                  <input key="e" name="v" type="email" autoComplete="off" autoCapitalize="none" maxLength={200} required autoFocus />
-                </label>
-              </>
-            ) : (
-              <>
-                <p>Nous l’avons envoyé à {panneau.sentTo}. Regardez aussi dans les indésirables.</p>
-                <label>
-                  Code à 6 chiffres
-                  <input key="c" name="v" className="code" inputMode="numeric" autoComplete="one-time-code" maxLength={9} required autoFocus />
-                </label>
-              </>
-            )}
-            <p role="alert">{erreur}</p>
-            <button className="gros rouge" disabled={occupe}>
-              {panneau.quoi === 'envoi' ? 'Envoyer le billet' : 'Mettre sur ce téléphone'}
-            </button>
-          </form>
+        <Feuille titre={panneau.quoi === 'envoi' ? 'Envoyer à un ami' : panneau.quoi === 'revente' ? 'Revendre mon billet' : 'Entrez le code'} onClose={() => setPanneau(null)}>
+          {panneau.quoi === 'revente' ? (
+            <Revendre t={panneau.t} erreur={erreur} occupe={occupe} onOui={() => revendre(panneau.t)} onNon={() => setPanneau(null)} />
+          ) : (
+            <form
+              className="saisie"
+              onSubmit={(x) => {
+                x.preventDefault();
+                const v = String(new FormData(x.currentTarget).get('v')).trim();
+                if (panneau.quoi === 'code') return void activer({ request: panneau.id, code: v });
+                void agir(async () => recevoir(await demander(token, 'send', await signe('envoi', panneau.ref, v.toLowerCase()))));
+              }}
+            >
+              {panneau.quoi === 'envoi' ? (
+                <>
+                  <p>
+                    <b>{panneau.place}</b> quittera ce téléphone et n’ouvrira l’entrée que sur celui de votre ami.
+                  </p>
+                  <label>
+                    E-mail de votre ami
+                    <input key="e" name="v" type="email" autoComplete="off" autoCapitalize="none" maxLength={200} required autoFocus />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <p>Nous l’avons envoyé à {panneau.sentTo}. Regardez aussi dans les indésirables.</p>
+                  <label>
+                    Code à 6 chiffres
+                    <input key="c" name="v" className="code" inputMode="numeric" autoComplete="one-time-code" maxLength={9} required autoFocus />
+                  </label>
+                </>
+              )}
+              <p role="alert">{erreur}</p>
+              <button className="gros rouge" disabled={occupe}>
+                {panneau.quoi === 'envoi' ? 'Envoyer le billet' : 'Mettre sur ce téléphone'}
+              </button>
+            </form>
+          )}
         </Feuille>
       )}
     </main>
+  );
+}
+
+/** Ce que le client récupère, dit avant de demander. */
+function Revendre({ t, erreur, occupe, onOui, onNon }: { t: Billet; erreur: string; occupe: boolean; onOui: () => void; onNon: () => void }) {
+  const r = t.resale!;
+  return (
+    <section className="saisie revendre">
+      <p>
+        {t.category}, {t.place}
+      </p>
+      {r.reason && <p className="refuse">Votre dernière demande n’a pas abouti : {r.reason}</p>}
+      <dl>
+        <div>
+          <dt>Vous l’avez payé</dt>
+          <dd>{F(r.priceXof)}</dd>
+        </div>
+        {r.feeXof > 0 && (
+          <div>
+            <dt>Frais de l’opérateur</dt>
+            <dd>− {F(r.feeXof)}</dd>
+          </div>
+        )}
+        <div className="total">
+          <dt>Vous récupérez</dt>
+          <dd>{F(r.backXof)}</dd>
+        </div>
+      </dl>
+      <ul>
+        <li>
+          {r.manual ? '8Tickets confirme votre demande, puis propose' : '8Tickets propose'} votre place aux acheteurs
+          {r.totalXof > r.priceXof ? ` à ${F(r.totalXof)}, frais de revente compris` : ''}.
+        </li>
+        <li>
+          <b>Si elle est achetée</b>, votre billet s’arrête et nous vous remboursons.
+        </li>
+        <li>
+          <b>Si elle ne part pas</b> avant le {jour(r.closesAt)} à {heure(r.closesAt)}, votre billet reste à vous et marche à l’entrée.
+        </li>
+      </ul>
+      <p role="alert">{erreur}</p>
+      <button className="gros rouge" disabled={occupe} onClick={onOui}>
+        {r.manual ? 'Demander la revente' : 'Mettre en vente'}
+      </button>
+      <button className="gros contour" onClick={onNon}>
+        Garder mon billet
+      </button>
+    </section>
   );
 }
 

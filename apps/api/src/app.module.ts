@@ -49,6 +49,7 @@ import {
   PasswordChangedMail,
   PayoutMail,
   PlanMail,
+  ResaleAskMail,
   ResetMail,
 } from './mail/mails-gestion.js';
 import { mailOptions } from './mail/mail.options.js';
@@ -120,6 +121,12 @@ import {
   SellPublicController,
 } from './sell/sell.controllers.js';
 import { SellService } from './sell/sell.service.js';
+import {
+  ResalesAdminController,
+  ResalesController,
+  ResalesPublicController,
+} from './resale/resales.controllers.js';
+import { ResalesService } from './resale/resales.service.js';
 import { WaitlistService } from './sell/waitlist.service.js';
 
 @Module({
@@ -188,6 +195,9 @@ import { WaitlistService } from './sell/waitlist.service.js';
     SellPublicController,
     InstalmentsAdminController,
     InstalmentsController,
+    ResalesPublicController,
+    ResalesAdminController,
+    ResalesController,
   ],
   providers: [
     AuthService,
@@ -237,6 +247,8 @@ import { WaitlistService } from './sell/waitlist.service.js';
     WaitlistService,
     PlanMail,
     InstalmentsService,
+    ResaleAskMail,
+    ResalesService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: SessionGuard },
     { provide: APP_INTERCEPTOR, useClass: MoneyInterceptor },

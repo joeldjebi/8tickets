@@ -36,6 +36,7 @@ import {
   ticketTypes,
   venues,
 } from '../db/schema.js';
+import { cancelResales } from '../resale/resales.js';
 import {
   capacities,
   checkPapier,
@@ -465,13 +466,14 @@ export class EventsService {
         .where(eq(events.id, id));
       // D'abord les paiements en plusieurs fois : ils ont leurs propres règles.
       const plans = await closeAll(tx, id);
+      await cancelResales(tx, id);
       const closed = await tx
         .update(orders)
         .set({ status: 'cancelled' })
         .where(
           and(
             eq(orders.eventId, id),
-            inArray(orders.status, ['pending', 'paid']),
+            inArray(orders.status, ['pending', 'paid', 'resale']),
           ),
         )
         .returning({ paidAt: orders.paidAt });

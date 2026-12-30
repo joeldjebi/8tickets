@@ -33,3 +33,6 @@ article{flex:none;width:100%;scroll-snap-align:center;display:flex;flex-directio
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 .parou{font-weight:600;color:var(--rouge)}
 main>.gros[href^="/avis/"]{margin:4px 16px 20px}
+/* revente */
+.choix{display:flex;justify-content:center;flex-wrap:wrap;gap:4px 12px}.revente{width:min(calc(100% - 28px),400px);padding:12px 16px;border-radius:16px;background:#FCE8EB}.revente b{font:800 18px/1.2 var(--ttl);color:var(--rouge)}.revente p{font-size:14.5px}.revente .lien{min-height:44px}.etat .rendu{display:block;margin-top:4px;font-size:34px;color:var(--rouge)}
+.revendre dl{margin:0}.revendre dl div{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:7px 0}.revendre dd{margin:0;font-weight:600;white-space:nowrap}.revendre .total{margin-top:6px;padding-top:14px;border-top:1px solid #EAD9DC;font:800 20px/1.1 var(--ttl)}.revendre .total dd{font:800 28px/1 var(--ttl);color:var(--rouge)}.revendre li{position:relative;padding:0 0 10px 22px;font-size:15.5px}.revendre li::before{content:"";position:absolute;left:0;top:7px;width:10px;height:10px;border-radius:50%;background:var(--rouge)}.gros.contour{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px #C9B4B8}.refuse{padding:12px 14px;border-radius:14px;background:#FCE8EB;font-size:15px}

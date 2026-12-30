@@ -13,3 +13,29 @@
 @media (max-width:1000px){.direct .chiffres{grid-template-columns:repeat(3,minmax(0,1fr))}.direct .chiffres .grand{grid-column:1/-1}}
 @media (max-width:560px){.direct .chiffre{padding:14px 12px}.direct .chiffre small{font-size:12px}.rythme{gap:2px;height:120px}.moyenne{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.vivant::before{animation:none}.rythme i::after{transition:none}}
+
+/* Reventes : répondre depuis le tableau. */
+.reponses,
+.refus-revente {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.refus-revente input {
+  min-width: 200px;
+}
+.tableau .n:has(> .reponses, > .refus-revente) {
+  min-width: 118px;
+}
+@media (max-width: 640px) {
+  .reponses,
+  .refus-revente {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .refus-revente input {
+    min-width: 0;
+    width: 100%;
+  }
+}

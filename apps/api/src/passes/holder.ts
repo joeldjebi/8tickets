@@ -16,24 +16,26 @@ export async function holderOf(
   db: Database | Tx,
   token: string,
 ): Promise<Holder> {
-  const [order] = await db.select().from(orders).where(eq(orders.token, token));
-  if (order) return { order, pass: null };
+  // Le billet d'abord : après une revente, la commande et le billet ont le même lien.
   const [row] = await db
     .select({ order: orders, pass: passes })
     .from(passes)
     .innerJoin(orderSeats, eq(orderSeats.id, passes.seatId))
     .innerJoin(orders, eq(orders.id, orderSeats.orderId))
     .where(and(eq(passes.token, token), isNull(passes.cancelledAt)));
-  if (!row) throw new NotFoundException('Commande introuvable.');
-  return row;
+  if (row) return row;
+  const [order] = await db.select().from(orders).where(eq(orders.token, token));
+  if (!order) throw new NotFoundException('Commande introuvable.');
+  return { order, pass: null };
 }
 export const emailOf = ({ order, pass }: Holder) =>
   pass ? pass.email : order.email;
 export const deviceOf = ({ order, pass }: Holder) =>
   pass ? pass.deviceKey : order.deviceKey;
-/** Qui a envoyé ce billet, masqué. Vide sans e-mail connu, `null` pour l'acheteur. */
+/** Qui a envoyé ce billet, masqué. Vide sans e-mail connu, `null` pour un acheteur. */
 export async function senderOf(db: Database | Tx, { order, pass }: Holder) {
-  if (!pass) return null;
+  // Acheté en revente : c'est un achat, pas un cadeau.
+  if (!pass || pass.resaleId) return null;
   const [from] = pass.fromPassId
     ? await db
         .select({ email: passes.email })
@@ -80,8 +82,10 @@ export async function seatsOf(db: Database | Tx, holder: Holder) {
       sent: owns(holder, seat)
         ? null
         : {
-            to: to ? masked(to.email) : '',
-            canTakeBack: !!to && !to.deviceKey && seat.passId === to.id,
+            // Le vendeur n'a pas à connaître celui qui a acheté son billet.
+            to: to && !to.resaleId ? masked(to.email) : '',
+            canTakeBack:
+              !!to && !to.resaleId && !to.deviceKey && seat.passId === to.id,
           },
     };
   });

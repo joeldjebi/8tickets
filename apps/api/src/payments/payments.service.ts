@@ -19,6 +19,7 @@ import {
   gt,
   inArray,
   isNotNull,
+  isNull,
   sql,
   sum,
 } from 'drizzle-orm';
@@ -36,6 +37,7 @@ import {
   paymentProviders,
   payments,
   providerMethods,
+  resales,
 } from '../db/schema.js';
 import {
   drop,
@@ -353,7 +355,7 @@ export class PaymentsService
   // ---------- Paiement ----------
   async start(token: string, dto: PayDto) {
     const found = await this.orders.byToken(token);
-    await this.orders.checkEmail(found.eventId, dto.email ?? found.email);
+    await this.orders.checkEmail(found, dto.email ?? found.email);
     if (found.totalXof === 0) {
       const order = await this.orders.startPayment(found.id, dto);
       await this.db.transaction(async (tx) => {
@@ -495,7 +497,7 @@ export class PaymentsService
         .orderBy(desc(payments.createdAt));
       // Billets déjà remis : seul un paiement de plus, sans nouvelles, reste à vérifier.
       const list =
-        order.status === 'paid'
+        order.status === 'paid' || order.status === 'resale'
           ? all.filter((p) => p.status === 'pending')
           : all;
       for (const code of new Set(list.map((p) => p.provider))) {
@@ -718,6 +720,8 @@ export class PaymentsService
           event: events.title,
           /** Vrai : événement annulé. Faux : paiement arrivé trop tard, en double ou inexact. */
           cancelled: sql<boolean>`${events.status} = 'cancelled'`,
+          /** Vrai : billet revendu, l'argent est pour l'ancien propriétaire. */
+          resale: sql<boolean>`false`,
         })
         .from(payments)
         .innerJoin(orders, eq(orders.id, payments.orderId))
@@ -738,7 +742,66 @@ export class PaymentsService
         .innerJoin(orders, eq(orders.id, payments.orderId))
         .where(where),
     ]);
-    return { list, count: totals.count, amountXof: totals.xof ?? 0 };
+    const sold = await this.resold(f, limit);
+    const date = (r: (typeof list)[number]) =>
+      ((f.done && r.refundedAt) || r.confirmedAt)?.getTime() ?? 0;
+    return {
+      list: [...list, ...sold.list]
+        .sort((a, b) => (f.done ? date(b) - date(a) : date(a) - date(b)))
+        .slice(0, limit),
+      count: totals.count + sold.count,
+      amountXof: (totals.xof ?? 0) + sold.xof,
+    };
+  }
+
+  /** Billets revendus : ce qui revient à l'ancien propriétaire, à côté des autres remboursements. */
+  private async resold(f: { done?: boolean; event?: string }, limit: number) {
+    const where = and(
+      eq(resales.status, 'sold'),
+      gt(resales.backXof, 0),
+      f.done ? isNotNull(resales.refundedAt) : isNull(resales.refundedAt),
+      f.event ? eq(resales.eventId, f.event) : undefined,
+    );
+    // Le vendeur est payé là où il avait payé.
+    const paid = this.db
+      .selectDistinctOn([payments.orderId])
+      .from(payments)
+      .where(isNotNull(payments.confirmedAt))
+      .orderBy(payments.orderId, desc(payments.confirmedAt))
+      .as('paid');
+    const [list, [totals]] = await Promise.all([
+      this.db
+        .select({
+          id: resales.id,
+          provider: sql<string>`coalesce(${paid.provider}, '')`,
+          method: sql<string>`coalesce(${paid.method}, '')`,
+          reference: paid.providerReference,
+          amountXof: resales.backXof,
+          paidXof: resales.priceXof,
+          plan: sql<Cause | null>`null`,
+          confirmedAt: resales.soldAt,
+          refundedAt: resales.refundedAt,
+          refundReference: resales.refundReference,
+          phone: orders.phone,
+          email: orders.email,
+          eventId: events.id,
+          event: events.title,
+          cancelled: sql<boolean>`false`,
+          resale: sql<boolean>`true`,
+        })
+        .from(resales)
+        .innerJoin(orders, eq(orders.id, resales.orderId))
+        .innerJoin(events, eq(events.id, resales.eventId))
+        .leftJoin(paid, eq(paid.orderId, resales.orderId))
+        .where(where)
+        .orderBy(f.done ? desc(resales.refundedAt) : asc(resales.soldAt))
+        .limit(limit),
+      this.db
+        .select({ count: count(), xof: sum(resales.backXof).mapWith(Number) })
+        .from(resales)
+        .where(where),
+    ]);
+    return { list, count: totals.count, xof: totals.xof ?? 0 };
   }
 
   /** De quoi rembourser en une fois chez le prestataire. */
@@ -764,9 +827,11 @@ export class PaymentsService
         value: (r) =>
           r.plan
             ? `Versements : ${CAUSES[r.plan]}`
-            : r.cancelled
-              ? 'Événement annulé'
-              : 'Paiement en trop ou en retard',
+            : r.resale
+              ? 'Billet revendu'
+              : r.cancelled
+                ? 'Événement annulé'
+                : 'Paiement en trop ou en retard',
       },
       { title: 'Somme payée', kind: 'xof', value: (r) => r.paidXof },
       { title: 'Prestataire', width: 14, value: (r) => r.provider },
@@ -801,15 +866,27 @@ export class PaymentsService
 
   /** Argent rendu chez le prestataire : on le note, avec sa référence si on l'a. */
   async markRefunded(user: CurrentUser, ids: string[], reference?: string) {
-    const done = await this.db
-      .update(payments)
-      .set({
-        status: 'refunded',
-        refundedAt: new Date(),
-        refundReference: reference || null,
-      })
-      .where(and(inArray(payments.id, ids), eq(payments.status, 'refund_due')))
-      .returning();
+    const how = { refundedAt: new Date(), refundReference: reference || null };
+    const done: Refunded[] = [
+      ...(await this.db
+        .update(payments)
+        .set({ status: 'refunded', ...how })
+        .where(
+          and(inArray(payments.id, ids), eq(payments.status, 'refund_due')),
+        )
+        .returning()),
+      ...(await this.db
+        .update(resales)
+        .set(how)
+        .where(
+          and(
+            inArray(resales.id, ids),
+            eq(resales.status, 'sold'),
+            isNull(resales.refundedAt),
+          ),
+        )
+        .returning({ orderId: resales.orderId, amountXof: resales.backXof })),
+    ];
     if (!done.length)
       throw new NotFoundException('Ces remboursements sont déjà marqués.');
     await this.noteRefunds(user, done, 'Remboursement marqué comme fait');
@@ -818,11 +895,18 @@ export class PaymentsService
 
   /** Marqué par erreur : il redevient à faire. */
   async undoRefund(user: CurrentUser, id: string) {
-    const done = await this.db
+    const none = { refundedAt: null, refundReference: null };
+    let done: Refunded[] = await this.db
       .update(payments)
-      .set({ status: 'refund_due', refundedAt: null, refundReference: null })
+      .set({ status: 'refund_due', ...none })
       .where(and(eq(payments.id, id), eq(payments.status, 'refunded')))
       .returning();
+    if (!done.length)
+      done = await this.db
+        .update(resales)
+        .set(none)
+        .where(and(eq(resales.id, id), isNotNull(resales.refundedAt)))
+        .returning({ orderId: resales.orderId, amountXof: resales.backXof });
     if (!done.length) throw new NotFoundException('Paiement introuvable.');
     await this.noteRefunds(user, done, 'Remboursement remis à faire');
     return { ok: true };
@@ -830,7 +914,7 @@ export class PaymentsService
 
   private async noteRefunds(
     user: CurrentUser,
-    rows: Payment[],
+    rows: Refunded[],
     action: string,
   ) {
     const from = await this.db
@@ -872,3 +956,7 @@ export class PaymentsService
 }
 
 type Payment = typeof payments.$inferSelect;
+/** Un paiement rendu, ou la part d'un vendeur en revente. */
+type Refunded = Pick<Payment, 'orderId' | 'amountXof'> & {
+  refundXof?: number | null;
+};

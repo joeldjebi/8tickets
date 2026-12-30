@@ -5,13 +5,14 @@ import type { NavLink } from './Sidebar';
 type Lien = NavLink & { qui?: Me['access'][] };
 const pour = (me: Me, liens: Lien[]) => liens.filter((l) => me.access === 'owner' || l.qui?.includes(me.access)).map(({ href, text, icon, badge, groupe }): NavLink => ({ href, text, icon, badge, groupe }));
 
-export const adminLinks = (me: Me, waiting: number) =>
+export const adminLinks = (me: Me, waiting: number, resales = 0) =>
   pour(me, [
     { href: '/admin', text: 'Vue d’ensemble', groupe: 'Pilotage', icon: 'accueil', qui: ['accountant'] },
     { href: '/admin/evenements', text: 'Événements', groupe: 'Pilotage', icon: 'evenements', badge: me.access === 'accountant' ? 0 : waiting, qui: ['assistant', 'accountant'] },
     { href: '/admin/salles', text: 'Salles', groupe: 'Pilotage', icon: 'salles' },
     { href: '/admin/ventes', text: 'Ventes', groupe: 'Finances', icon: 'ventes', qui: ['accountant'] },
     { href: '/admin/tranches', text: 'Plusieurs fois', groupe: 'Finances', icon: 'argent', qui: ['accountant'] },
+    { href: '/admin/reventes', text: 'Reventes', groupe: 'Finances', icon: 'partage', badge: me.access === 'accountant' ? 0 : resales, qui: ['accountant'] },
     { href: '/admin/reversements', text: 'Reversements', groupe: 'Finances', icon: 'reversements', qui: ['accountant'] },
     { href: '/admin/remboursements', text: 'Remboursements', groupe: 'Finances', icon: 'remboursements', qui: ['accountant'] },
     { href: '/admin/organisateurs', text: 'Organisateurs', groupe: 'Réseau', icon: 'organisateurs', qui: ['accountant'] },
