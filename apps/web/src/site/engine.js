@@ -1525,7 +1525,7 @@ export function startSite(root, { events: data, options, order }) {
     for (let i = 0; ici(); i++) {
       const o = await send(`/orders/${token}/confirm`, 'POST', { reference }).catch(() => null);
       if (!ici()) return;
-      if (o && (o.failed || o.received || o.status === 'paid' || o.status === 'refund')) {
+      if (o && (o.failed || o.recorded || o.status === 'paid' || o.status === 'refund')) {
         history.replaceState(null, '', url('paiement'));
         commande(o);
         return swap(() =>

@@ -343,6 +343,16 @@ async function fill(
   return order;
 }
 
+test('premier versement : arrondi aux 5 F, sans jamais tout prendre', async () => {
+  const { firstOf } = await import('../src/instalments/rules.js');
+  const r = { ...RULES, firstPercent: 1, minPaymentXof: 1 } as any;
+  expect(firstOf(r, 5)).toBe(1);
+  expect(firstOf(r, 10)).toBe(5);
+  expect(firstOf(r, 100_000)).toBe(1000);
+  expect(firstOf({ ...r, firstPercent: 30 }, 10_010)).toBe(3005);
+  expect(firstOf({ ...r, firstPercent: 100 }, 5000)).toBe(5000);
+});
+
 test('proposé seulement si le SA et l’organisateur le permettent, et au bon prix', async () => {
   const off = await soiree(null);
   expect((await reserve(off.event.slug, ['A1-1'])).offer).toBeNull();

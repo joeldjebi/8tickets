@@ -438,7 +438,7 @@ export class PaymentsService
       }
     }
     /** Ce paiement est enregistré, quelle qu'en soit la suite : l'attente est finie. */
-    const received =
+    const recorded =
       !!reference &&
       !!(await this.db.$count(
         payments,
@@ -447,7 +447,7 @@ export class PaymentsService
           eq(payments.providerReference, reference),
         ),
       ));
-    return { ...(await this.orders.view(token)), failed, received };
+    return { ...(await this.orders.view(token)), failed, recorded };
   }
 
   /** Notification du prestataire. Le contenu n'est jamais cru : il est revérifié. */

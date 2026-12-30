@@ -549,6 +549,9 @@ test('achat complet : places retenues, page FineoPay, retour vérifié, billets'
     reference: transaction(link),
   }).expect(200);
   expect(body.status).toBe('paid');
+  // Paiement enregistré ; `received` ne parle que d'un billet reçu d'un ami.
+  expect(body.recorded).toBe(true);
+  expect(body.received ?? false).toBe(false);
   expect(new Set(body.seats.map((s: any) => s.code)).size).toBe(2);
   expect(body.seats[0].code).toMatch(/^8T[2-9A-HJ-NP-Z]{24}$/);
   expect(body.seats[0].qr).toMatch(/^M0 0h1v1h-1Z/);

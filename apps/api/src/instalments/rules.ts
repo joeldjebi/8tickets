@@ -98,15 +98,16 @@ export const daysUntil = (d: Date) => (d.getTime() - Date.now()) / DAY;
 const share = (xof: number, percent: number) =>
   Math.round((xof * percent) / 100);
 
-/** Premier versement, arrondi aux 5 francs du dessus. */
-export const firstOf = (rules: Rules, totalXof: number) =>
-  Math.min(
-    totalXof,
-    Math.max(
-      Math.ceil((totalXof * rules.firstPercent) / 100 / 5) * 5,
-      rules.minPaymentXof,
-    ),
-  );
+/** Premier versement, arrondi aux 5 francs du dessus, sauf si l'arrondi ne laisse plus rien à verser. */
+export function firstOf(rules: Rules, totalXof: number) {
+  const exact = (totalXof * rules.firstPercent) / 100;
+  const least = (xof: number) =>
+    Math.min(totalXof, Math.max(xof, rules.minPaymentXof));
+  const rounded = least(Math.ceil(exact / 5) * 5);
+  return totalXof - rounded < Math.max(1, rules.minPaymentXof)
+    ? least(Math.ceil(exact))
+    : rounded;
+}
 
 /** Ce qui revient au client sur un versement, et les frais à compter. */
 export function backOf(rules: Rules, cause: Cause, amountXof: number) {
