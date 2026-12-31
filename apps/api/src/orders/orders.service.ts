@@ -50,6 +50,7 @@ import {
 import {
   boughtSeat,
   completeResale,
+  allOnOffer,
   onOffer,
   resaleStates,
 } from '../resale/resales.js';
@@ -200,6 +201,11 @@ export class OrdersService {
   /** Billets en revente qu'on peut prendre maintenant. */
   async resales(slug: string) {
     return onOffer(this.db, (await this.event(this.db, slug)).row);
+  }
+
+  /** Tous les billets en revente du site, chacun avec son événement. */
+  allResales() {
+    return allOnOffer(this.db);
   }
 
   /** Retient un billet en revente, dix minutes comme les autres. */

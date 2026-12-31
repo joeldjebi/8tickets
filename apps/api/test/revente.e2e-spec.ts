@@ -259,8 +259,18 @@ async function buy(slug: string, seats = ['Libre A/1']) {
 }
 const ask = (token: string, ref: string, more = {}) =>
   site.post(`/orders/${token}/resale`, { ref, ...more });
-const offers = async (slug: string) =>
-  (await site.get(`/events/${slug}/resales`).expect(200)).body as any[];
+/** La liste de l'événement, et la même chose dans la liste de tout le site. */
+const offers = async (slug: string) => {
+  const list = (await site.get(`/events/${slug}/resales`).expect(200))
+    .body as any[];
+  const all = (await site.get('/resales').expect(200)).body as any[];
+  expect(all.filter((o) => o.event === slug)).toEqual(
+    list.map((o) => ({ event: slug, ...o })),
+  );
+  const prices = all.map((o) => o.totalXof);
+  expect(prices).toEqual(prices.toSorted((a, b) => a - b));
+  return list;
+};
 const rowOf = async (eventId: string) =>
   (await db.select().from(resales).where(eq(resales.eventId, eventId))).at(-1)!;
 /** Un billet demandé en revente, puis accepté par le super admin. */

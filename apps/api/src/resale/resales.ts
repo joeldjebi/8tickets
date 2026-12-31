@@ -317,6 +317,33 @@ export async function onOffer(db: Database | Tx, event: Event) {
     }));
 }
 
+/** Pareil pour tous les événements à venir, les moins chers d'abord. */
+export async function allOnOffer(db: Database | Tx) {
+  const list = await db
+    .select()
+    .from(events)
+    .where(
+      and(
+        eq(events.status, 'published'),
+        gt(events.startsAt, new Date()),
+        inArray(
+          events.id,
+          db
+            .select({ id: resales.eventId })
+            .from(resales)
+            .where(eq(resales.status, 'listed')),
+        ),
+      ),
+    )
+    .orderBy(events.startsAt);
+  const offers = await Promise.all(
+    list.map(async (e) =>
+      (await onOffer(db, e)).map((o) => ({ event: e.slug, ...o })),
+    ),
+  );
+  return offers.flat().sort((a, b) => a.totalXof - b.totalXof);
+}
+
 /** La place achetée par cette commande de revente. */
 export async function boughtSeat(db: Database | Tx, resaleId: string) {
   const [row] = await db

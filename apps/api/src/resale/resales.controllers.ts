@@ -32,6 +32,12 @@ export class ResalesPublicController {
     private readonly orders: OrdersService,
   ) {}
 
+  /** Tout ce qui est en revente en ce moment : la page « En revente » de l'app. */
+  @Get('resales')
+  all() {
+    return this.orders.allResales();
+  }
+
   @Get('events/:slug/resales')
   list(@Param('slug') slug: string) {
     return this.orders.resales(slug);
