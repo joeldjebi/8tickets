@@ -178,7 +178,12 @@ export class InsurersService {
     try {
       await this.mailer.send(InsurerMail, {
         to: { name: insurer.name, address: insurer.email },
-        data: { name: insurer.name, token, hours: HOURS },
+        data: {
+          name: insurer.name,
+          email: insurer.email,
+          token,
+          hours: HOURS,
+        },
       });
     } catch (e) {
       sent = false;

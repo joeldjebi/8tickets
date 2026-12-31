@@ -9,6 +9,7 @@ const small = 'margin-bottom:0;color:#6F5358;font-size:14px';
 
 interface Welcome {
   name: string;
+  email: string;
   token: string;
   hours: number;
 }
@@ -23,7 +24,9 @@ export class InsurerMail implements Mailable<Welcome> {
       html: page(`<p style="margin-top:0">Bonjour,</p>
 <p><b>${esc(d.name)}</b> peut maintenant assurer les billets vendus sur 8Tickets.</p>
 <p>Dans votre espace, vous fixez votre taux et les cas remboursés, et vous répondez aux demandes des clients.</p>
-${button(`${site}/invitation/${d.token}`, 'Créer mon accès')}
+<p style="background:#FCE8EB;border-radius:12px;padding:16px 18px">Votre adresse de connexion : <b>${esc(d.email)}</b><br>Votre mot de passe : <b>vous le choisissez vous-même</b>, avec ce bouton.</p>
+${button(`${site}/invitation/${d.token}`, 'Choisir mon mot de passe')}
+<p>Ensuite, connectez-vous quand vous voulez sur <a href="${site}/connexion" style="color:#B9122B">${site.replace(/^https?:\/\//, '')}/connexion</a>.</p>
 <p style="${small}">Ce lien est personnel et valable ${d.hours} heures. Vous n’attendiez pas cet accès ? Ignorez cet e-mail.</p>`),
     };
   }

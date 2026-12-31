@@ -278,6 +278,9 @@ async function company(offer = {}) {
   expect(body.sent).toBe(true);
   const id = body.list.at(-1).id as string;
   const html = (await mail(InsurerMail, email)).html as string;
+  // L'adresse à utiliser, et un mot de passe à choisir : aucun ne part par e-mail.
+  expect(html).toContain(email);
+  expect(html).toContain('Choisir mon mot de passe');
   expect(html).toContain('48 heures');
   const token = /invitation\/([\w-]+)/.exec(html)![1];
   expect((await site.get(`/invitations/${token}`).expect(200)).body).toEqual({

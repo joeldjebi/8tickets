@@ -83,7 +83,8 @@ export class InvitationMail implements Mailable<{
       html: page(`<p style="margin-top:0">Bonjour,</p>
 <p><b>${esc(d.from)}</b> vous invite dans l’équipe <b>${esc(d.team)}</b>.</p>
 <p style="background:#FCE8EB;border-radius:12px;padding:16px 18px">Votre rôle : <b>${ACCESS[d.access].name}</b><br>${d.insurer && d.access === 'assistant' ? 'Vous pourrez répondre aux demandes des clients.' : ACCESS[d.access].can}</p>
-${button(`${site}/invitation/${d.token}`, 'Créer mon accès')}
+<p>Touchez le bouton pour choisir votre mot de passe.</p>
+${button(`${site}/invitation/${d.token}`, 'Choisir mon mot de passe')}
 <p style="${small}">Ce lien est personnel et valable ${d.days} jours. Vous ne connaissez pas cette personne ? Ignorez cet e-mail.</p>`),
     };
   }

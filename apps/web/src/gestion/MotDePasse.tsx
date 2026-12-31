@@ -129,7 +129,7 @@ export function Rejoindre({ token, invitation: i }: { token: string; invitation:
             <input name="name" autoComplete="name" required minLength={2} maxLength={80} autoFocus />
           </label>
           <label>
-            Mot de passe <small>(10 caractères au minimum)</small>
+            Choisissez votre mot de passe <small>(10 caractères au minimum)</small>
             <input name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={200} />
           </label>
           <p className="erreur" role="alert">
@@ -142,7 +142,7 @@ export function Rejoindre({ token, invitation: i }: { token: string; invitation:
       ) : (
         <form>
           <h1>Invitation expirée</h1>
-          <p>Ce lien a déjà servi ou n’est plus valable. Demandez une nouvelle invitation à la personne qui vous l’a envoyée.</p>
+          <p>Ce lien a déjà servi ou n’est plus valable. Mot de passe déjà choisi ? Connectez-vous. Sinon, demandez une nouvelle invitation à la personne qui vous l’a envoyée.</p>
           <Link className="btn" href="/connexion">
             Se connecter
           </Link>
