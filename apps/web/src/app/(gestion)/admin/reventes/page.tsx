@@ -38,7 +38,7 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
           )
         }
       >
-        Un client ne peut plus venir : il remet son billet en vente.{d.rules.manual && ' Rien n’est public sans votre accord.'}
+        Un client ne peut plus venir, ou une assurance l’a déjà remboursé : le billet est remis en vente.{d.rules.manual && ' Rien n’est public sans votre accord.'}
       </Titre>
       {!d.rules.on && <p className="avis">La revente est désactivée.{agir && ' Pour l’activer, touchez « Modifier les règles ».'}</p>}
       <Onglets
@@ -53,6 +53,7 @@ export default async function Page({ searchParams }: { searchParams: Recherche }
       </div>
       <section className="carte bloc">
         <h2>{VUES[vue][0]}</h2>
+        {vue === 'confirmer' && d.rules.soldOutOnly && de(vue).some((r) => r.insurer) && <p className="avis">Proposé aux acheteurs seulement quand la catégorie est complète : l’organisateur vend d’abord ses places.</p>}
         <ListeReventes key={vue} vue={vue} liste={de(vue)} agir={agir} />
       </section>
     </>

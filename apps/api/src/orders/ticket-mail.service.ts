@@ -210,13 +210,20 @@ export class TicketMailService implements OnApplicationBootstrap {
           and(eq(orderSeats.orderId, order.id), isNull(passes.resaleId)),
         );
       const refundXof = back.reduce((n, p) => n + p.xof, 0);
-      // Tous ses billets sont revendus : cette annulation ne le concerne plus.
+      // Tous ses billets sont revendus, ou remboursés par l'assurance : cette annulation ne le concerne plus.
       const gone =
         !refundXof &&
-        (await this.db.$count(
+        ((await this.db.$count(
           resales,
           and(eq(resales.orderId, order.id), eq(resales.status, 'sold')),
-        ));
+        )) ||
+          (await this.db.$count(
+            orderSeats,
+            and(
+              eq(orderSeats.orderId, order.id),
+              isNotNull(orderSeats.claimedAt),
+            ),
+          )));
       const letters = [
         {
           to: gone ? null : order.email,

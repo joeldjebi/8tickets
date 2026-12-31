@@ -3,7 +3,16 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  sql,
+} from 'drizzle-orm';
 import type { Database, Tx } from '../db/db.module.js';
 import {
   checkins,
@@ -13,10 +22,12 @@ import {
   orderSeats,
   passes,
   payments,
+  policies,
   resales,
 } from '../db/schema.js';
 import { saleOf } from '../events/sale.js';
 import { entranceOf, placeLabel } from '../halls/plan.js';
+import { cancelClaims, claimOn } from '../insurance/insurance.js';
 import { stockOf } from '../instalments/plans.js';
 import { ticketCode } from '../orders/orders.service.js';
 import type { Holder, seatsOf } from '../passes/holder.js';
@@ -111,7 +122,8 @@ export async function resaleStates(
     db
       .select()
       .from(resales)
-      .where(eq(resales.orderId, order.id))
+      // Une remise en vente par l'assurance ne regarde plus l'ancien acheteur.
+      .where(and(eq(resales.orderId, order.id), isNull(resales.claimId)))
       .orderBy(desc(resales.createdAt)),
   ]);
   const open = isOpen(rules, event);
@@ -192,6 +204,10 @@ export async function askResale(
     .where(eq(orderSeats.orderId, order.id));
   if (!seat.priceXof || !(await resellable(tx, order, seats)))
     throw new BadRequestException('Ce billet ne peut pas être revendu.');
+  if (await claimOn(tx, seat.id))
+    throw new ConflictException(
+      'Vous avez demandé le remboursement de ce billet. Annulez cette demande pour le revendre.',
+    );
   const past = await tx.$count(resales, eq(resales.seatId, seat.id));
   if (past >= MAX_TRIES)
     throw new BadRequestException(
@@ -212,7 +228,7 @@ export async function askResale(
   return resale;
 }
 /** Un billet remis en vente sans fin ferait surtout travailler l'équipe pour rien. */
-const MAX_TRIES = 6;
+export const MAX_TRIES = 6;
 
 /** Une revente en cours, sous verrou, que personne n'est en train de payer. */
 export async function lockIdle(tx: Tx, id: string) {
@@ -243,7 +259,15 @@ export const activeOn = (db: Database | Tx, seatId: string) =>
 /** Les billets en revente qu'on peut prendre maintenant, les moins chers d'abord. */
 export async function onOffer(db: Database | Tx, event: Event) {
   const rules = await resaleRules(db);
-  if (!isOpen(rules, event) || !saleOf(event).salesOpen) return [];
+  // Les billets de l'assurance, validés un par un par le super admin, ne dépendent pas
+  // de l'interrupteur de la revente entre clients.
+  const between = isOpen(rules, event);
+  if (
+    event.status !== 'published' ||
+    closingOf(rules, event.startsAt) <= new Date() ||
+    !saleOf(event).salesOpen
+  )
+    return [];
   const rows = await db
     .select({ resale: resales, seat: orderSeats })
     .from(resales)
@@ -253,6 +277,7 @@ export async function onOffer(db: Database | Tx, event: Event) {
         eq(resales.eventId, event.id),
         eq(resales.status, 'listed'),
         eq(orderSeats.active, true),
+        between ? undefined : isNotNull(resales.claimId),
       ),
     )
     .orderBy(
@@ -278,7 +303,7 @@ export async function onOffer(db: Database | Tx, event: Event) {
       ({ resale, seat }) =>
         !busy.has(resale.id) &&
         !used.has(seat.id) &&
-        (!rules.soldOutOnly || full(seat.category)),
+        ((!rules.soldOutOnly && !resale.claimId) || full(seat.category)),
     )
     .map(({ resale: r, seat: s }) => ({
       id: r.id,
@@ -331,7 +356,13 @@ export async function completeResale(tx: Tx, order: Order): Promise<boolean> {
     .from(orderSeats)
     .where(eq(orderSeats.id, resale.seatId))
     .for('update');
-  if (!seat.active || seat.passId || (await usedSeats(tx, [seat.id])).size)
+  if (
+    !seat.active ||
+    seat.passId ||
+    // Rendu à l'assurance : elle seule peut le revendre.
+    !!seat.claimedAt !== !!resale.claimId ||
+    (await usedSeats(tx, [seat.id])).size
+  )
     return false;
   const now = new Date();
   // Le même lien que la commande : l'acheteur garde une seule adresse, avant et après.
@@ -346,7 +377,12 @@ export async function completeResale(tx: Tx, order: Order): Promise<boolean> {
     .returning();
   await tx
     .update(orderSeats)
-    .set({ passId: pass.id, code: ticketCode(), holderAt: now })
+    .set({
+      passId: pass.id,
+      code: ticketCode(),
+      holderAt: now,
+      claimedAt: null,
+    })
     .where(eq(orderSeats.id, seat.id));
   await tx
     .update(resales)
@@ -380,10 +416,40 @@ export async function cancelResales(tx: Tx, eventId: string) {
         inArray(resales.status, ['requested', 'listed']),
       ),
     );
-  const sold = await tx
-    .select({ orderId: resales.orderId, xof: resales.priceXof })
-    .from(resales)
-    .where(and(eq(resales.eventId, eventId), eq(resales.status, 'sold')));
+  // Pareil pour un billet que son assurance a déjà remboursé.
+  const gone = [
+    ...(await tx
+      .select({
+        orderId: resales.orderId,
+        seatId: resales.seatId,
+        priceXof: resales.priceXof,
+      })
+      .from(resales)
+      .where(
+        and(
+          eq(resales.eventId, eventId),
+          eq(resales.status, 'sold'),
+          isNull(resales.claimId),
+        ),
+      )),
+    ...(await cancelClaims(tx, eventId)),
+  ];
+  // L'assurance de ces billets a servi, ou couvert jusqu'à la revente : elle n'est pas rendue.
+  const insured = gone.length
+    ? await tx
+        .select({ seatId: policies.seatId, xof: policies.premiumXof })
+        .from(policies)
+        .where(
+          inArray(
+            policies.seatId,
+            gone.map((g) => g.seatId),
+          ),
+        )
+    : [];
+  const sold = gone.map((g) => ({
+    orderId: g.orderId,
+    xof: g.priceXof + (insured.find((p) => p.seatId === g.seatId)?.xof ?? 0),
+  }));
   for (const id of new Set(sold.map((r) => r.orderId))) {
     const [order] = await tx.select().from(orders).where(eq(orders.id, id));
     const mine = sold.filter((r) => r.orderId === id);

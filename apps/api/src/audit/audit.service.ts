@@ -22,6 +22,10 @@ import {
   type AnnounceRules,
   describe as describeAnnounce,
 } from '../messages/announce.rules.js';
+import {
+  describeInsurance,
+  type InsuranceRules,
+} from '../insurance/insurance.rules.js';
 import { describeResale, type ResaleRules } from '../resale/resale.rules.js';
 import { METHODS } from '../payments/provider.js';
 
@@ -36,7 +40,8 @@ export type Topic =
   | 'salle'
   | 'message'
   | 'app'
-  | 'compte';
+  | 'compte'
+  | 'assurance';
 
 type Snapshot = Map<string, string | null>;
 type Who = Pick<CurrentUser, 'id' | 'name' | 'email' | 'role'>;
@@ -225,6 +230,7 @@ export class AuditService {
             ? 'Coupée par 8Tickets'
             : 'Fermée',
       ],
+      ['Assurance', e.insuranceOff ? 'Coupée' : 'Réglage général'],
       ['Réductions', yes(e.promosAllowed, 'Autorisées', 'Interdites')],
       ['E-mail du client', yes(e.emailRequired, 'Obligatoire', 'Facultatif')],
       ['Billets', yes(e.secured, 'Renforcés', 'Classiques')],
@@ -293,6 +299,9 @@ export class AuditService {
         for (const [what, v] of describe(data as Rules)) values.set(what, v);
       else if (key === 'resale' && data)
         for (const [what, v] of describeResale(data as ResaleRules))
+          values.set(what, v);
+      else if (key === 'insurance' && data)
+        for (const [what, v] of describeInsurance(data as InsuranceRules))
           values.set(what, v);
       else if (key === 'ticket_security') {
         values.set('Billets', enabled ? 'Renforcés' : 'Classiques');

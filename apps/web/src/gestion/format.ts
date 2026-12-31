@@ -27,3 +27,4 @@ export const haut = (n: number) => {
   const p = 10 ** Math.floor(Math.log10(pas));
   return 4 * [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((k) => k * p).find((k) => k >= pas && Number.isInteger(k))!;
 };
+export const ecrirePourcent = (n: number) => `${String(n).replace('.', ',')} %`;

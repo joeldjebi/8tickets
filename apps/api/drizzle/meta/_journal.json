@@ -225,6 +225,13 @@
       "when": 1798632059682,
       "tag": "0031_reventes",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798654791320,
+      "tag": "0032_assurances",
+      "breakpoints": true
     }
   ]
 }

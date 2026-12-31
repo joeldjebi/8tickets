@@ -126,6 +126,15 @@ import {
   ResalesController,
   ResalesPublicController,
 } from './resale/resales.controllers.js';
+import {
+  InsuranceAdminController,
+  InsurancePublicController,
+  InsurerController,
+} from './insurance/insurance.controllers.js';
+import { ClaimsService } from './insurance/claims.service.js';
+import { InsurersService } from './insurance/insurers.service.js';
+import { ProofStore } from './insurance/proof.js';
+import { InsuranceMail, InsurerMail } from './mail/mails-assurance.js';
 import { ResalesService } from './resale/resales.service.js';
 import { WaitlistService } from './sell/waitlist.service.js';
 
@@ -198,6 +207,9 @@ import { WaitlistService } from './sell/waitlist.service.js';
     ResalesPublicController,
     ResalesAdminController,
     ResalesController,
+    InsurancePublicController,
+    InsuranceAdminController,
+    InsurerController,
   ],
   providers: [
     AuthService,
@@ -249,6 +261,11 @@ import { WaitlistService } from './sell/waitlist.service.js';
     InstalmentsService,
     ResaleAskMail,
     ResalesService,
+    InsurerMail,
+    InsuranceMail,
+    ProofStore,
+    InsurersService,
+    ClaimsService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: SessionGuard },
     { provide: APP_INTERCEPTOR, useClass: MoneyInterceptor },

@@ -13,6 +13,9 @@ export function Donnees() {
           <b>Billets renforcés :</b> une clé qui reconnaît le téléphone portant les billets, et l’adresse e-mail de la personne à qui un billet est envoyé. Elle sert seulement à lui remettre ce billet.
         </li>
         <li>
+          <b>Assurance d’un billet :</b> seulement si vous la choisissez. Si vous demandez un remboursement, nous gardons votre nom, votre raison et votre justificatif, qui peut concerner votre santé. Il est rangé sous une forme illisible, ouvert par la compagnie d’assurance seule, et sert seulement à répondre à votre demande.
+        </li>
+        <li>
           <b>Notifications de l’app :</b> l’adresse technique de votre téléphone, liée à vos commandes. Elle sert à vous prévenir quand vos billets sont prêts, quand le QR code apparaît, si la date ou le lieu change, ou pour une information pratique sur vos sorties.
         </li>
         <li>
@@ -39,6 +42,7 @@ export function Donnees() {
       <ul>
         <li>L’équipe 8Tickets, pour les besoins ci-dessus.</li>
         <li>L’organisateur, pour les ventes et les entrées de ses propres événements. Il ne voit votre nom, votre numéro et votre e-mail qu’en partie, sauf s’il vous a invité lui-même : il a alors saisi votre nom et votre e-mail.</li>
+        <li>La compagnie d’assurance nommée à l’achat, pour les billets qu’elle assure. Elle voit votre numéro et votre e-mail en partie, et votre demande de remboursement si vous en faites une.</li>
         <li>FineoPay, notre prestataire de paiement, et votre opérateur Mobile Money ou votre banque.</li>
         <li>Notre hébergeur, Contabo. Les données sont stockées sur un serveur situé hors de la CEDEAO.</li>
         <li>Google, qui fournit les polices de caractères du site et reçoit à ce titre votre adresse IP. Si vous ajoutez un billet à Google Wallet, Google en reçoit aussi le contenu.</li>
@@ -51,6 +55,7 @@ export function Donnees() {
         <li>Inscription non terminée : valable 15 minutes, puis effacée à l’inscription suivante passé une heure.</li>
         <li>Recherche de billets perdus : code valable 15 minutes, effacé à la recherche suivante passé une heure.</li>
         <li>Adresse du téléphone pour les nouveautés : jusqu’à ce que vous coupiez le réglage, ou que l’app soit retirée du téléphone.</li>
+        <li>Justificatif donné à l’assurance : effacé tout seul, en principe 30 jours après la réponse, ou tout de suite si vous annulez votre demande.</li>
         <li>Copies de sauvegarde : 14 jours.</li>
       </ul>
       <h3>Vos droits</h3>

@@ -17,6 +17,7 @@ export const adminLinks = (me: Me, waiting: number, resales = 0) =>
     { href: '/admin/remboursements', text: 'Remboursements', groupe: 'Finances', icon: 'remboursements', qui: ['accountant'] },
     { href: '/admin/organisateurs', text: 'Organisateurs', groupe: 'Réseau', icon: 'organisateurs', qui: ['accountant'] },
     { href: '/admin/partenaires', text: 'Partenaires de scan', groupe: 'Réseau', icon: 'scan' },
+    { href: '/admin/assurances', text: 'Assurances', groupe: 'Réseau', icon: 'securite' },
     { href: '/admin/acheteurs', text: 'Acheteurs', groupe: 'Public', icon: 'acheteurs', qui: ['accountant'] },
     { href: '/admin/spectateurs', text: 'Spectateurs', groupe: 'Public', icon: 'spectateurs', qui: ['accountant'] },
     { href: '/admin/avis', text: 'Avis', groupe: 'Public', icon: 'avis' },
@@ -36,4 +37,13 @@ export const organizerLinks = (me: Me) =>
     { href: '/organisateur/avis', text: 'Avis', groupe: 'Public', icon: 'avis', qui: ['assistant'] },
     { href: '/organisateur/equipe', text: 'Équipe', groupe: 'Réglages', icon: 'equipe' },
     { href: '/organisateur/historique', text: 'Historique', groupe: 'Réglages', icon: 'historique' },
+  ]);
+export const insurerLinks = (me: Me, waiting: number) =>
+  pour(me, [
+    { href: '/assurance', text: 'Vue d’ensemble', groupe: 'Suivi', icon: 'accueil', qui: ['assistant'] },
+    { href: '/assurance/demandes', text: 'Demandes', groupe: 'Suivi', icon: 'messages', badge: waiting, qui: ['assistant'] },
+    { href: '/assurance/billets', text: 'Billets assurés', groupe: 'Suivi', icon: 'securite', qui: ['assistant'] },
+    { href: '/assurance/comptes', text: 'Mes comptes', groupe: 'Suivi', icon: 'argent' },
+    { href: '/assurance/offre', text: 'Mon offre', groupe: 'Réglages', icon: 'reglages' },
+    { href: '/assurance/equipe', text: 'Équipe', groupe: 'Réglages', icon: 'equipe' },
   ]);

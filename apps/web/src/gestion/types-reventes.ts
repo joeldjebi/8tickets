@@ -24,6 +24,8 @@ export interface Revente {
   refundedAt: string | null;
   place: string;
   category: string;
+  /** Remis en vente par cette compagnie, après remboursement du client : même prix, sans supplément. */
+  insurer: string | null;
   phone: string | null;
   email: string | null;
   eventId: string;

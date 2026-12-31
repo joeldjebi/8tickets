@@ -103,3 +103,140 @@
     grid-row: 1 / 3;
   }
 }
+
+/* Assurances. `empile` : le titre au-dessus des réglages, sur toute la largeur. */
+.empile .reglages,
+.bo .empile .reglages {
+  grid-template-columns: minmax(0, 1fr);
+}
+.empile .reglages header p:empty {
+  display: none;
+}
+.empile .rangee {
+  align-items: center;
+  padding: 14px 0;
+}
+.empile .rangee:first-child {
+  padding-top: 14px;
+  border-top: 1px solid var(--trait);
+}
+.empile .rangee:last-child {
+  padding-bottom: 0;
+}
+.regles-tranches.empile .rangee {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.empile .rangee > div:last-child:has(> input) {
+  width: 300px;
+}
+.empile .rangee > div:last-child > input,
+.moncas input {
+  width: 100%;
+  min-height: 46px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--bord);
+  border-radius: 10px;
+  background-color: #fff;
+}
+.empile .rangee label > select {
+  min-width: 210px;
+}
+.empile .commission {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
+.regles-tranches.empile .commission label {
+  flex: 0 0 96px;
+}
+.empile .bascule {
+  min-width: 0;
+}
+.moncas > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.moncas label {
+  font-weight: 600;
+  font-size: 14px;
+}
+.empile .moncas input {
+  margin-top: 6px;
+  font-weight: 400;
+}
+.dossier {
+  display: grid;
+  gap: 14px;
+}
+.dossier .tete,
+.remise .tete {
+  margin: 0;
+}
+.dossier .tete .aide,
+.remise .tete .aide {
+  margin: 4px 0 0;
+}
+.dossier > .aide,
+.dossier > .avis {
+  margin: 0;
+}
+.dossier blockquote {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--fond);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.piece {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+  border: 1px dashed var(--bord);
+  border-radius: 12px;
+}
+.piece small {
+  display: block;
+  color: var(--soft);
+}
+.remise {
+  display: grid;
+  gap: 18px;
+  padding: 20px 0;
+  border-top: 1px solid var(--trait);
+}
+.remise h3,
+.remise h3 a {
+  font: 600 17px/1.35 var(--txt);
+}
+.remise .rangs-carte {
+  margin-block: 0;
+}
+.remise .rangs-carte li:last-child b {
+  color: var(--fonce);
+}
+.remise .refus-revente {
+  justify-content: flex-start;
+}
+@media (max-width: 640px) {
+  .empile .rangee:has(select, input:not([type='checkbox'], [inputmode])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .empile .rangee > :last-child:has(> :is(input, select)) {
+    width: auto;
+  }
+  .empile .moncas > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dossier .tete,
+  .remise .tete {
+    flex-wrap: wrap;
+  }
+}
+/* La liste d'une carte va jusqu'au bord : un message dessous garde sa place. */
+.rangs-carte + .avis {
+  margin-top: 36px;
+}

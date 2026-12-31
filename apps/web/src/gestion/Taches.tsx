@@ -69,6 +69,7 @@ export function rayons(e: ManagedEvent, { owner, sa, admin, lecture, quand }: { 
       taches: [
         ...oui(sa && e.status !== 'cancelled', { cle: 'argent', icone: 'argent', nom: 'Commission et plafond', aide: 'La part de 8Tickets, les billets sans commission, les réductions' }),
         ...oui(sa && e.status !== 'cancelled', { cle: 'billets', icone: 'securite', nom: 'Sécurité des billets', aide: 'QR code et e-mail du client' }),
+        ...oui(sa && e.status !== 'cancelled', { cle: 'assurance', icone: 'valide', nom: 'Assurance des billets', aide: 'La proposer ou non pour cet événement' }),
         ...oui(sa && online && !fini, { cle: 'une', icone: 'avis', nom: 'Mettre à la une', aide: e.featured ? 'Il est à la une de l’app' : 'En haut de l’agenda de l’app' }),
       ],
     },

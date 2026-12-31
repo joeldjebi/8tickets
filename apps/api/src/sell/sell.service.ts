@@ -76,7 +76,7 @@ export class SellService {
             where o.promo_id = promos.id and ${paid} and s.discount_xof > 0)`,
           discountXof: sql<number>`(select coalesce(sum(s.discount_xof), 0)::float8 from orders o join order_seats s on s.order_id = o.id
             where o.promo_id = promos.id and ${paid})`,
-          ticketsXof: sql<number>`(select coalesce(sum(o.total_xof - o.fee_xof), 0)::float8 from orders o
+          ticketsXof: sql<number>`(select coalesce(sum(o.total_xof - o.fee_xof - o.insurance_xof), 0)::float8 from orders o
             where o.promo_id = promos.id and ${paid})`,
         })
         .from(promos)
@@ -91,7 +91,7 @@ export class SellService {
           orders: sql<number>`(select count(*)::int from orders o where o.source_id = track_links.id and ${paid})`,
           seats: sql<number>`(select count(*)::int from orders o join order_seats s on s.order_id = o.id
             where o.source_id = track_links.id and ${paid})`,
-          ticketsXof: sql<number>`(select coalesce(sum(o.total_xof - o.fee_xof), 0)::float8 from orders o
+          ticketsXof: sql<number>`(select coalesce(sum(o.total_xof - o.fee_xof - o.insurance_xof), 0)::float8 from orders o
             where o.source_id = track_links.id and ${paid})`,
         })
         .from(trackLinks)

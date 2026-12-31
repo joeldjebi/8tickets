@@ -46,7 +46,10 @@ export async function senderOf(db: Database | Tx, { order, pass }: Holder) {
 }
 /** Le porteur a-t-il encore ce billet, ou l'a-t-il envoyé ? */
 export const owns = ({ order, pass }: Holder, seat: Seat) =>
-  seat.orderId === order.id && seat.passId === (pass?.id ?? null);
+  seat.orderId === order.id &&
+  seat.passId === (pass?.id ?? null) &&
+  // Remboursé par l'assurance : il n'est plus à lui.
+  !seat.claimedAt;
 
 /** Les places de ce lien, avec ce que sont devenues celles qu'il a envoyées. */
 export async function seatsOf(db: Database | Tx, holder: Holder) {

@@ -24,7 +24,9 @@ type AuthedRequest = Request & {
 
 /** Sans ce décorateur, toute route exige une connexion. */
 export const Public = () => SetMetadata(PUBLIC, true);
-export const Role = (role: CurrentUser['role']) => SetMetadata(ROLE, role);
+/** Plusieurs rôles : l'un d'eux suffit. */
+export const Role = (...roles: CurrentUser['role'][]) =>
+  SetMetadata(ROLE, roles);
 /**
  * Rôles admis en plus du responsable. Sans lui, une route d'organisateur est réservée
  * au responsable, et une route du super admin à lui seul.
@@ -52,18 +54,27 @@ export class SessionGuard implements CanActivate {
       typeof token === 'string' ? await this.auth.userFor(token) : null;
     if (!user)
       throw new UnauthorizedException('Connectez-vous pour continuer.');
-    const role = this.reflector.getAllAndOverride<string>(ROLE, targets);
+    const roles = this.reflector.getAllAndOverride<string[]>(ROLE, targets);
     const levels = this.reflector.getAllAndOverride<Level[]>(ACCESS, targets);
-    if (!allowed(user, role, levels))
+    if (!allowed(user, roles, levels))
       throw new ForbiddenException('Votre rôle ne permet pas cette action.');
     req.user = user;
     return true;
   }
 }
 
-function allowed(user: CurrentUser, role?: string, levels?: Level[]) {
+function allowed(user: CurrentUser, roles?: string[], levels?: Level[]) {
+  if (!roles) return true;
+  if (user.role === 'insurer')
+    return (
+      roles.includes('insurer') &&
+      (user.access === 'owner' || !!levels?.includes(user.access))
+    );
+  // Les dossiers d'une compagnie sont médicaux : le super admin lui-même n'y entre pas.
+  const role = roles.find((r) => r !== 'insurer');
+  if (!role) return false;
   // Le super admin valide comme un admin et crée comme un organisateur.
-  if (!role || user.role === 'super_admin') return true;
+  if (user.role === 'super_admin') return true;
   const named = !!levels?.includes(user.access);
   if (user.role === 'organizer')
     return role === 'organizer' && (user.access === 'owner' || named);

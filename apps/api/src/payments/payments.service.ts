@@ -38,7 +38,12 @@ import {
   payments,
   providerMethods,
   resales,
+  claims,
+  insurers,
+  orderSeats,
+  policies,
 } from '../db/schema.js';
+import { accountsOf, payClaims, unpayClaim } from '../insurance/insurance.js';
 import {
   drop,
   keep,
@@ -722,6 +727,8 @@ export class PaymentsService
           cancelled: sql<boolean>`${events.status} = 'cancelled'`,
           /** Vrai : billet revendu, l'argent est pour l'ancien propriétaire. */
           resale: sql<boolean>`false`,
+          /** Remboursé par une assurance : son nom. */
+          insurer: sql<string | null>`null`,
         })
         .from(payments)
         .innerJoin(orders, eq(orders.id, payments.orderId))
@@ -742,15 +749,21 @@ export class PaymentsService
         .innerJoin(orders, eq(orders.id, payments.orderId))
         .where(where),
     ]);
-    const sold = await this.resold(f, limit);
-    const date = (r: (typeof list)[number]) =>
+    const [sold, insured] = await Promise.all([
+      this.resold(f, limit),
+      this.insured(f, limit),
+    ]);
+    const date = (r: { refundedAt: Date | null; confirmedAt: Date | null }) =>
       ((f.done && r.refundedAt) || r.confirmedAt)?.getTime() ?? 0;
     return {
-      list: [...list, ...sold.list]
+      list: [
+        ...[...list, ...sold.list].map((r) => ({ ...r, missingXof: 0 })),
+        ...insured.list,
+      ]
         .sort((a, b) => (f.done ? date(b) - date(a) : date(a) - date(b)))
         .slice(0, limit),
-      count: totals.count + sold.count,
-      amountXof: (totals.xof ?? 0) + sold.xof,
+      count: totals.count + sold.count + insured.count,
+      amountXof: (totals.xof ?? 0) + sold.xof + insured.xof,
     };
   }
 
@@ -758,6 +771,8 @@ export class PaymentsService
   private async resold(f: { done?: boolean; event?: string }, limit: number) {
     const where = and(
       eq(resales.status, 'sold'),
+      // Remis en vente par l'assurance : l'argent est pour elle, pas pour le client.
+      isNull(resales.claimId),
       gt(resales.backXof, 0),
       f.done ? isNotNull(resales.refundedAt) : isNull(resales.refundedAt),
       f.event ? eq(resales.eventId, f.event) : undefined,
@@ -788,6 +803,7 @@ export class PaymentsService
           event: events.title,
           cancelled: sql<boolean>`false`,
           resale: sql<boolean>`true`,
+          insurer: sql<string | null>`null`,
         })
         .from(resales)
         .innerJoin(orders, eq(orders.id, resales.orderId))
@@ -802,6 +818,70 @@ export class PaymentsService
         .where(where),
     ]);
     return { list, count: totals.count, xof: totals.xof ?? 0 };
+  }
+
+  /** Billets remboursés par une assurance, avec l'argent gardé pour elle. */
+  private async insured(f: { done?: boolean; event?: string }, limit: number) {
+    const paid = this.db
+      .selectDistinctOn([payments.orderId])
+      .from(payments)
+      .where(isNotNull(payments.confirmedAt))
+      .orderBy(payments.orderId, desc(payments.confirmedAt))
+      .as('paid');
+    // Toutes les demandes à payer, même hors filtre : l'argent de la compagnie sert dans l'ordre.
+    const rows = await this.db
+      .select({
+        id: claims.id,
+        provider: sql<string>`coalesce(${paid.provider}, '')`,
+        method: sql<string>`coalesce(${paid.method}, '')`,
+        reference: paid.providerReference,
+        amountXof: policies.priceXof,
+        paidXof: policies.priceXof,
+        plan: sql<Cause | null>`null`,
+        confirmedAt: claims.changedAt,
+        refundedAt: claims.refundedAt,
+        refundReference: claims.refundReference,
+        phone: orders.phone,
+        email: orders.email,
+        eventId: events.id,
+        event: events.title,
+        cancelled: sql<boolean>`false`,
+        resale: sql<boolean>`false`,
+        insurer: sql<string | null>`${insurers.name}`,
+        insurerId: insurers.id,
+      })
+      .from(claims)
+      .innerJoin(policies, eq(policies.id, claims.policyId))
+      .innerJoin(insurers, eq(insurers.id, policies.insurerId))
+      .innerJoin(orderSeats, eq(orderSeats.id, policies.seatId))
+      .innerJoin(orders, eq(orders.id, policies.orderId))
+      .innerJoin(events, eq(events.id, orders.eventId))
+      .leftJoin(paid, eq(paid.orderId, orders.id))
+      .where(
+        and(
+          eq(claims.status, 'accepted'),
+          f.done ? isNotNull(claims.refundedAt) : isNull(claims.refundedAt),
+        ),
+      )
+      .orderBy(f.done ? desc(claims.refundedAt) : asc(claims.changedAt));
+    const kept = new Map(
+      f.done
+        ? []
+        : (await accountsOf(this.db)).map((a) => [a.id, a.keptXof] as const),
+    );
+    const list = rows
+      .map(({ insurerId, ...r }) => {
+        const left = (kept.get(insurerId) ?? 0) - r.amountXof;
+        kept.set(insurerId, left);
+        /** Ce que la compagnie doit d'abord envoyer. */
+        return { ...r, missingXof: f.done ? 0 : Math.max(0, -left) };
+      })
+      .filter((r) => !f.event || r.eventId === f.event);
+    return {
+      list: list.slice(0, limit),
+      count: list.length,
+      xof: list.reduce((n, r) => n + r.amountXof, 0),
+    };
   }
 
   /** De quoi rembourser en une fois chez le prestataire. */
@@ -827,11 +907,13 @@ export class PaymentsService
         value: (r) =>
           r.plan
             ? `Versements : ${CAUSES[r.plan]}`
-            : r.resale
-              ? 'Billet revendu'
-              : r.cancelled
-                ? 'Événement annulé'
-                : 'Paiement en trop ou en retard',
+            : r.insurer
+              ? `Remboursé par ${r.insurer}`
+              : r.resale
+                ? 'Billet revendu'
+                : r.cancelled
+                  ? 'Événement annulé'
+                  : 'Paiement en trop ou en retard',
       },
       { title: 'Somme payée', kind: 'xof', value: (r) => r.paidXof },
       { title: 'Prestataire', width: 14, value: (r) => r.provider },
@@ -867,7 +949,10 @@ export class PaymentsService
   /** Argent rendu chez le prestataire : on le note, avec sa référence si on l'a. */
   async markRefunded(user: CurrentUser, ids: string[], reference?: string) {
     const how = { refundedAt: new Date(), refundReference: reference || null };
+    // D'abord l'assurance : si l'argent manque, rien n'est marqué.
+    const insured = await this.db.transaction((tx) => payClaims(tx, ids, how));
     const done: Refunded[] = [
+      ...insured,
       ...(await this.db
         .update(payments)
         .set({ status: 'refunded', ...how })
@@ -882,6 +967,7 @@ export class PaymentsService
           and(
             inArray(resales.id, ids),
             eq(resales.status, 'sold'),
+            isNull(resales.claimId),
             isNull(resales.refundedAt),
           ),
         )
@@ -907,6 +993,7 @@ export class PaymentsService
         .set(none)
         .where(and(eq(resales.id, id), isNotNull(resales.refundedAt)))
         .returning({ orderId: resales.orderId, amountXof: resales.backXof });
+    if (!done.length) done = await unpayClaim(this.db, id);
     if (!done.length) throw new NotFoundException('Paiement introuvable.');
     await this.noteRefunds(user, done, 'Remboursement remis à faire');
     return { ok: true };

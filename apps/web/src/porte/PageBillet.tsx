@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Demande, type Assurance } from './Assurance';
 import { type Cle, dessin, laCle, PAS } from './cle';
 import { garder, lire } from './reserve';
 import { heure, jour, useTelephone } from './telephone';
@@ -18,6 +19,8 @@ interface Billet {
   sent: { to: string; canTakeBack: boolean } | null;
   /** Absent quand la revente n'est pas possible pour ce billet. */
   resale?: Revente;
+  /** Absente quand le billet n'est pas assuré, ou plus à cette personne. */
+  insurance?: Assurance;
 }
 interface Revente {
   state: 'possible' | 'requested' | 'listed' | 'buying' | 'sold';
@@ -44,14 +47,14 @@ export interface Billets {
   /** Billet reçu : de qui, masqué. Vide sans e-mail connu. */
   receivedFrom?: string | null;
 }
-type Panneau = { quoi: 'envoi'; ref: string; place: string } | { quoi: 'revente'; t: Billet } | { quoi: 'code'; id: string; sentTo: string } | null;
+type Panneau = { quoi: 'envoi'; ref: string; place: string } | { quoi: 'revente'; t: Billet } | { quoi: 'assurance'; t: Billet; a: Assurance } | { quoi: 'code'; id: string; sentTo: string } | null;
 
 async function demander<T = Billets>(token: string, chemin: string, corps?: object): Promise<T> {
   const res = await fetch(`/api/orders/${token}/${chemin}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(corps ?? {}),
-    signal: AbortSignal.timeout(15_000),
+    ...(corps instanceof FormData ? { body: corps } : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps ?? {}) }),
+    // Une photo met plus de temps à partir sur un réseau lent.
+    signal: AbortSignal.timeout(corps instanceof FormData ? 90_000 : 15_000),
   }).catch(() => {
     throw new Error('Pas de réseau. Ce geste demande une connexion.');
   });
@@ -68,7 +71,7 @@ export function PageBillet({ token, billets }: { token: string; billets: Billets
   const [n, setN] = useState(0);
   const [ouverture] = useState(() => Date.now());
   const file = useRef<HTMLDivElement>(null);
-  const tous = tickets.every((t) => t.usedAt || t.sent);
+  const tous = tickets.every((t) => t.usedAt || t.sent || t.insurance?.state === 'accepted');
 
   // ---------- Billets renforcés ----------
   const [cle, setCle] = useState<Cle | null>(null);
@@ -161,7 +164,39 @@ export function PageBillet({ token, billets }: { token: string; billets: Billets
       await demander(token, 'resale/withdraw', { ref: t.ref });
       await relire();
     });
+  const rembourser = (t: Billet, f: FormData) =>
+    agir(async () => {
+      f.set('ref', t.ref);
+      if (secured) {
+        const { at, signature } = await signe('assurance', t.ref);
+        f.set('at', String(at));
+        f.set('signature', signature);
+      }
+      await demander(token, 'claims', f);
+      await relire();
+    });
+  const annuler = (t: Billet) =>
+    agir(async () => {
+      await demander(token, 'claims/cancel', { ref: t.ref });
+      await relire();
+    });
   const dedans = (t: Billet) => {
+    if (t.insurance?.state === 'accepted')
+      return (
+        <div className="etat">
+          <b>Demande acceptée</b>
+          <p>
+            {t.insurance.refundedAt ? 'Nous vous avons remboursé ' : 'Vous récupérez '}
+            <strong className="rendu">{F(t.insurance.amountXof)}</strong>
+            sur le numéro qui a payé.
+          </p>
+          <p>{t.insurance.refundedAt ? 'Votre billet ne marche plus.' : 'Votre billet ne marche plus. Un e-mail vous préviendra quand l’argent est parti.'}</p>
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a className="gros rouge" href="/">
+            Voir l’agenda
+          </a>
+        </div>
+      );
     if (t.resale?.state === 'sold')
       return (
         <div className="etat">
@@ -280,7 +315,22 @@ export function PageBillet({ token, billets }: { token: string; billets: Billets
             <strong>{t.place}</strong>
             <p>{t.category}</p>
             {t.entrance && <p className="parou">{t.entrance}</p>}
-            {t.resale && ['requested', 'listed', 'buying'].includes(t.resale.state) ? (
+            {t.insurance?.state === 'accepted' ? null : t.insurance?.state === 'sent' ? (
+              <div className="revente">
+                <b>Demande envoyée</b>
+                <ol className="suivi">
+                  <li className="passe">Envoyée le {jour(t.insurance.at!)}</li>
+                  <li>
+                    Réponse avant le {jour(t.insurance.dueAt!)} à {heure(t.insurance.dueAt!)}
+                  </li>
+                  <li>{F(t.insurance.amountXof)} sur le numéro qui a payé, si c’est accepté</li>
+                </ol>
+                <p>En attendant la réponse, votre billet reste valable.</p>
+                <button className="lien" disabled={occupe} onClick={() => annuler(t)}>
+                  Annuler ma demande
+                </button>
+              </div>
+            ) : t.resale && ['requested', 'listed', 'buying'].includes(t.resale.state) ? (
               <div className="revente">
                 <b>{t.resale.state === 'requested' ? 'Revente demandée' : t.resale.state === 'buying' ? 'Un acheteur est en train de payer' : 'En vente'}</b>
                 <p>
@@ -298,7 +348,26 @@ export function PageBillet({ token, billets }: { token: string; billets: Billets
             ) : (
               !t.sent &&
               !t.usedAt && (
-                <div className="choix">
+                <div className={`choix${t.insurance?.canAsk ? ' revente' : ''}`}>
+                  {t.insurance?.canAsk && (
+                    <>
+                      <p>
+                        <b>Un empêchement ?</b>
+                        {t.insurance.reason ? `Votre dernière demande n’a pas abouti : ${t.insurance.reason}` : `Votre billet est assuré. Si votre cas est couvert, vous récupérez ${F(t.insurance.amountXof)}.`}
+                      </p>
+                      {(!secured || envoyable) && (
+                        <button
+                          className="gros rouge"
+                          onClick={() => {
+                            setErreur('');
+                            setPanneau({ quoi: 'assurance', t, a: t.insurance! });
+                          }}
+                        >
+                          Demander le remboursement
+                        </button>
+                      )}
+                    </>
+                  )}
                   {envoyable && (
                     <button
                       className="lien"
@@ -342,11 +411,13 @@ export function PageBillet({ token, billets }: { token: string; billets: Billets
           ? erreur
           : tickets.every((t) => t.usedAt)
             ? 'Bonne soirée !'
-            : secured
-              ? ici && visible
-                ? 'Le QR code change sans arrêt : une capture ne permet pas d’entrer. Il marche aussi sans réseau.'
-                : 'Un billet, un téléphone, une entrée.'
-              : 'Montrez cet écran à l’agent, luminosité au maximum. Ouvert une fois, il marche aussi sans réseau.'}
+            : tickets.every((t) => t.sent)
+              ? ''
+              : secured
+                ? ici && visible
+                  ? 'Le QR code change sans arrêt : une capture ne permet pas d’entrer. Il marche aussi sans réseau.'
+                  : 'Un billet, un téléphone, une entrée.'
+                : 'Montrez cet écran à l’agent, luminosité au maximum. Ouvert une fois, il marche aussi sans réseau.'}
       </p>
       {Date.parse(e.startsAt) + 4 * 3_600_000 < (temps || ouverture) && (
         <a className="gros" href={`/avis/${token}`}>
@@ -354,8 +425,10 @@ export function PageBillet({ token, billets }: { token: string; billets: Billets
         </a>
       )}
       {panneau && (
-        <Feuille titre={panneau.quoi === 'envoi' ? 'Envoyer à un ami' : panneau.quoi === 'revente' ? 'Revendre mon billet' : 'Entrez le code'} onClose={() => setPanneau(null)}>
-          {panneau.quoi === 'revente' ? (
+        <Feuille titre={panneau.quoi === 'envoi' ? 'Envoyer à un ami' : panneau.quoi === 'revente' ? 'Revendre mon billet' : panneau.quoi === 'assurance' ? 'Que se passe-t-il ?' : 'Entrez le code'} onClose={() => setPanneau(null)}>
+          {panneau.quoi === 'assurance' ? (
+            <Demande a={panneau.a} place={`${e.title} · ${panneau.t.category}, ${panneau.t.place}`} erreur={erreur} occupe={occupe} onOui={(f) => rembourser(panneau.t, f)} onNon={() => setPanneau(null)} />
+          ) : panneau.quoi === 'revente' ? (
             <Revendre t={panneau.t} erreur={erreur} occupe={occupe} onOui={() => revendre(panneau.t)} onNon={() => setPanneau(null)} />
           ) : (
             <form

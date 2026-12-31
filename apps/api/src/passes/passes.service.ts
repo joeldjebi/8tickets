@@ -26,6 +26,7 @@ import {
 } from './holder.js';
 import { masked } from './masked.js';
 import type { DeviceDto, SendDto, SignedDto } from './passes.dto.js';
+import { claimOn } from '../insurance/insurance.js';
 import { activeOn } from '../resale/resales.js';
 import { protectionOf } from './protection.js';
 import { isKey, keyName, refOf, signedBy } from './seal.js';
@@ -103,6 +104,10 @@ export class PassesService {
       if (await activeOn(tx, seat.id))
         throw new ConflictException(
           'Ce billet est en revente. Retirez-le de la vente pour l’envoyer.',
+        );
+      if (await claimOn(tx, seat.id))
+        throw new ConflictException(
+          'Vous avez demandé le remboursement de ce billet. Annulez cette demande pour l’envoyer.',
         );
       const [{ n }] = await tx
         .select({ n: count() })

@@ -19,7 +19,7 @@ const ecrire = (n: number) => String(n).replace('.', ',');
 const lire = (t: string) => (t.trim() ? Number(t.replace(/\s/g, '').replace(',', '.')) : NaN);
 const EXEMPLE = 10_000;
 
-const Bascule = ({ nom, oui, non, valeur, change, busy = false }: { nom: string; oui: string; non: string; valeur: boolean; change: (v: boolean) => void; busy?: boolean }) => (
+export const Bascule = ({ nom, oui, non, valeur, change, busy = false }: { nom: string; oui: string; non: string; valeur: boolean; change: (v: boolean) => void; busy?: boolean }) => (
   <label className="bascule">
     <input type="checkbox" role="switch" aria-label={nom} checked={valeur} disabled={busy} onChange={(e) => change(e.target.checked)} />
     <span>{valeur ? oui : non}</span>

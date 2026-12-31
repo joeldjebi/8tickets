@@ -16,6 +16,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   or,
@@ -78,6 +79,8 @@ const print = (code: string) => createHash('sha256').update(code).digest('hex');
 const VALID = and(
   inArray(orders.status, ['paid', 'paper']),
   eq(orderSeats.active, true),
+  // Remboursé par l'assurance : il n'ouvre plus rien tant qu'il n'est pas revendu.
+  isNull(orderSeats.claimedAt),
 );
 /** Un billet papier garde son QR code fixe, même quand les autres tournent. */
 const PAPER = sql<boolean>`${orders.status} = 'paper'`;
@@ -405,7 +408,7 @@ export class GateService {
               ),
             )
         : [],
-      // Invitations reprises et billets papier annulés : le téléphone les oublie.
+      // Invitations reprises, billets remboursés par l'assurance et billets papier annulés : le téléphone les oublie.
       from
         ? this.db
             .select({
@@ -418,7 +421,10 @@ export class GateService {
             .where(
               and(
                 inEvent,
-                eq(orderSeats.active, false),
+                or(
+                  eq(orderSeats.active, false),
+                  isNotNull(orderSeats.claimedAt),
+                ),
                 gte(orderSeats.holderAt, from),
               ),
             )

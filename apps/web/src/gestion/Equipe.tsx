@@ -6,7 +6,7 @@ import { useAction } from './action';
 import { send } from './client';
 import { petiteDate, ROLES } from './format';
 
-const DROITS: Record<'orga' | 'admin', Record<Access, string>> = {
+const DROITS: Record<'orga' | 'admin' | 'assurance', Record<Access, string>> = {
   orga: {
     owner: 'Tout, y compris l’argent, l’équipe et l’historique.',
     assistant: 'Prépare les événements, les places, les portes et les agents. Ne voit pas les ventes en argent.',
@@ -17,16 +17,21 @@ const DROITS: Record<'orga' | 'admin', Record<Access, string>> = {
     assistant: 'Valide ou refuse les événements. Ne voit pas l’argent.',
     accountant: 'Voit les ventes, enregistre les reversements et les remboursements.',
   },
+  assurance: {
+    owner: 'Tout, y compris l’offre, les comptes et l’équipe.',
+    assistant: 'Répond aux demandes et voit les billets assurés. Ne change pas l’offre.',
+    accountant: '',
+  },
 };
 
 /** Les personnes qui partagent cet espace, chacune avec son mot de passe et son rôle. */
-export function Equipe({ initial, admin }: { initial: Team; admin: boolean }) {
+export function Equipe({ initial, espace }: { initial: Team; espace: keyof typeof DROITS }) {
   const [team, setTeam] = useState(initial);
   const [retirer, setRetirer] = useState('');
   const [fait, setFait] = useState('');
   const { busy, error, run } = useAction();
-  const droits = DROITS[admin ? 'admin' : 'orga'];
-  const roles = (Object.keys(ROLES) as Access[]).filter((r) => !admin || r !== 'owner');
+  const droits = DROITS[espace];
+  const roles = (Object.keys(ROLES) as Access[]).filter((r) => r !== (espace === 'admin' ? 'owner' : espace === 'assurance' ? 'accountant' : ''));
   const [role, setRole] = useState<Access>('assistant');
   const agir = (path: string, method: string, body?: unknown) => {
     setFait('');

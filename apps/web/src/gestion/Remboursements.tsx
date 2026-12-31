@@ -29,6 +29,9 @@ export interface Refund {
   plan: Cause | null;
   /** Billet revendu : l'argent va à l'ancien propriétaire. */
   resale: boolean;
+  /** Remboursé par cette compagnie, et ce qu'elle doit d'abord envoyer. */
+  insurer: string | null;
+  missingXof: number;
 }
 export interface Refunds {
   list: Refund[];
@@ -115,7 +118,7 @@ export function Remboursements({ refunds: r, faits, defaire }: { refunds: Refund
                   </td>
                   <td className="opt">
                     <Link href={`/admin/evenements/${x.eventId}`}>{x.event}</Link>
-                    <small>{x.resale ? 'Billet revendu' : x.plan ? `En plusieurs fois : ${CAUSES[x.plan]}` : x.cancelled ? 'Événement annulé' : 'Paiement en retard, en double ou inexact'}</small>
+                    <small>{x.insurer ? `Remboursé par ${x.insurer}` : x.resale ? 'Billet revendu' : x.plan ? `En plusieurs fois : ${CAUSES[x.plan]}` : x.cancelled ? 'Événement annulé' : 'Paiement en retard, en double ou inexact'}</small>
                   </td>
                   <td className="opt">
                     {METHODS[x.method] ?? x.method}
@@ -130,6 +133,7 @@ export function Remboursements({ refunds: r, faits, defaire }: { refunds: Refund
                   </td>
                   <td className="n">
                     <b>{francs(x.amountXof)}</b>
+                    {x.missingXof > 0 && <small className="erreur">L’assurance doit d’abord envoyer {francs(x.missingXof)}</small>}
                     {x.paidXof !== x.amountXof && <small>{x.resale ? `${francs(x.paidXof - x.amountXof)} de frais retirés` : `sur ${francs(x.paidXof)} versés`}</small>}
                   </td>
                   {faits && defaire && (

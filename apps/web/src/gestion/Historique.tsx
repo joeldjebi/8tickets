@@ -16,6 +16,7 @@ const SUJETS: [string, string][] = [
   ['compte', 'Mots de passe'],
 ];
 const SUITE: [string, string][] = [
+  ['assurance', 'Assurances'],
   ['salle', 'Salles'],
   ['message', 'Messages'],
   ['app', 'App mobile'],

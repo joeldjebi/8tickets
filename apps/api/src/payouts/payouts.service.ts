@@ -137,7 +137,7 @@ export class PayoutsService {
         from events e
         join organizations g on g.id = e.organization_id
         cross join lateral (
-          select coalesce(sum(o.total_xof - o.fee_xof - o.commission_xof), 0)::float8 as net
+          select coalesce(sum(o.total_xof - o.fee_xof - o.insurance_xof - o.commission_xof), 0)::float8 as net
             from orders o where o.event_id = e.id and o.status = 'paid') s
         cross join lateral (
           -- Frais de paiement des versements rendus, quand ils sont pour l'organisateur.

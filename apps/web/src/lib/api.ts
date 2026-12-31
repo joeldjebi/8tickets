@@ -367,7 +367,7 @@ export interface EventSummary {
 export interface Me {
   name: string;
   email: string;
-  role: 'organizer' | 'admin' | 'super_admin';
+  role: 'organizer' | 'admin' | 'super_admin' | 'insurer';
   /** Responsable, assistant (sans l'argent) ou comptable (l'argent, sans rien modifier). */
   access: Access;
   organization: string | null;
@@ -446,18 +446,15 @@ export async function isSignedIn() {
 export async function requireRole(role: Me['role'], ...avec: Access[]) {
   const me = await asUser<Me>('/auth/me');
   if (!me) redirect('/connexion');
-  const allowed =
-    me.role === 'super_admin'
-      ? role !== 'organizer'
-      : me.role === 'organizer'
-        ? role === 'organizer' && (me.access === 'owner' || avec.includes(me.access))
-        : role !== 'organizer' && avec.includes(me.access);
+  // L'organisateur et l'assurance ont chacun leur espace ; le reste est à 8Tickets.
+  const a = (r: Me['role']) => (r === 'organizer' || r === 'insurer' ? r : 'maison');
+  const allowed = a(role) === a(me.role) && (me.role === 'super_admin' || (me.role !== 'admin' && me.access === 'owner') || avec.includes(me.access));
   if (!allowed) redirect(accueil(me));
   return me;
 }
 
 /** Première page de chacun ; un assistant ne voit pas le tableau de bord, qui parle d'argent. */
-const accueil = (me: Me) => `${me.role === 'organizer' ? '/organisateur' : '/admin'}${me.access === 'assistant' ? '/evenements' : ''}`;
+const accueil = (me: Me) => (me.role === 'insurer' ? '/assurance' : `${me.role === 'organizer' ? '/organisateur' : '/admin'}${me.access === 'assistant' ? '/evenements' : ''}`);
 
 export interface PayoutOverview {
   totals: { netXof: number; paidXof: number; dueXof: number; readyXof: number };

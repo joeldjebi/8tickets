@@ -14,6 +14,7 @@ import {
   settings,
   ticketTypes,
 } from '../db/schema.js';
+import { reinsure } from '../insurance/insurance.js';
 import { commissionOf } from '../orders/commission.js';
 
 type Promo = typeof promos.$inferSelect;
@@ -185,9 +186,10 @@ export function applyPromo(
         promoId: promo?.id ?? null,
         feeXof: fee,
         commissionXof: commissionOf(subtotal, order.commissionBp),
-        totalXof: subtotal + fee,
+        totalXof: subtotal + fee + order.insuranceXof,
       })
       .where(eq(orders.id, order.id));
+    await reinsure(tx, order.id);
   });
 }
 

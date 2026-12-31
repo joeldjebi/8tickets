@@ -17,6 +17,7 @@ import { AuthService, type CurrentUser } from '../auth/auth.service.js';
 import { DB, type Database } from '../db/db.module.js';
 import {
   type Access,
+  insurers,
   invitations,
   organizations,
   users,
@@ -41,20 +42,32 @@ export class TeamService {
   ) {}
 
   private scope(me: CurrentUser) {
+    if (me.role === 'insurer')
+      return {
+        org: null,
+        insurer: me.insurerId,
+        members: eq(users.insurerId, me.insurerId!),
+        invited: eq(invitations.insurerId, me.insurerId!),
+      };
     const org = me.role === 'super_admin' ? null : me.organizationId!;
     return {
       org,
+      insurer: null,
       members: org
         ? and(eq(users.organizationId, org), eq(users.role, 'organizer'))
         : eq(users.role, 'admin'),
       invited: org
         ? eq(invitations.organizationId, org)
-        : isNull(invitations.organizationId),
+        : and(
+            isNull(invitations.organizationId),
+            isNull(invitations.insurerId),
+          ),
     };
   }
 
   async list(me: CurrentUser) {
-    const { members, invited, org } = this.scope(me);
+    const { members, invited, org, insurer } = this.scope(me);
+    const house = !org && !insurer;
     const [people, waiting] = await Promise.all([
       this.db
         .select({
@@ -81,11 +94,12 @@ export class TeamService {
     const list = people.map((p) => ({
       ...p,
       // Les administrateurs d'avant les rôles sont des assistants.
-      access: org || p.access !== 'owner' ? p.access : ('assistant' as const),
+      access:
+        !house || p.access !== 'owner' ? p.access : ('assistant' as const),
       me: p.id === me.id,
     }));
     return {
-      people: org
+      people: !house
         ? list
         : [
             {
@@ -107,8 +121,8 @@ export class TeamService {
 
   /** Une nouvelle invitation à la même adresse remplace l'ancienne. */
   async invite(me: CurrentUser, email: string, access: Access) {
-    const { org, invited, members } = this.scope(me);
-    this.allowed(org, access);
+    const { org, insurer, invited, members } = this.scope(me);
+    this.allowed(me, access);
     const [taken] = await this.db
       .select({ id: users.id })
       .from(users)
@@ -131,9 +145,13 @@ export class TeamService {
     };
     await this.db
       .insert(invitations)
-      .values({ organizationId: org, email, ...set })
+      .values({ organizationId: org, insurerId: insurer, email, ...set })
       .onConflictDoUpdate({
-        target: [invitations.organizationId, invitations.email],
+        target: [
+          invitations.organizationId,
+          invitations.insurerId,
+          invitations.email,
+        ],
         set,
       });
     try {
@@ -141,7 +159,8 @@ export class TeamService {
         to: email,
         data: {
           from: me.name,
-          team: org ? me.organization! : '8Tickets',
+          team: org || insurer ? me.organization! : '8Tickets',
+          insurer: !!insurer,
           access,
           token,
           days: DAYS,
@@ -177,7 +196,7 @@ export class TeamService {
   }
 
   async setAccess(me: CurrentUser, id: string, access: Access) {
-    this.allowed(this.scope(me).org, access);
+    this.allowed(me, access);
     const person = await this.person(me, id);
     await this.db.update(users).set({ access }).where(eq(users.id, id));
     if (person.access !== access)
@@ -216,8 +235,12 @@ export class TeamService {
     return row;
   }
 
-  private allowed(org: string | null, access: Access) {
-    if (!org && access === 'owner')
+  private allowed(me: CurrentUser, access: Access) {
+    if (
+      (me.role === 'super_admin' && access === 'owner') ||
+      // Chez une compagnie : le responsable, et ceux qui répondent aux demandes.
+      (me.role === 'insurer' && access === 'accountant')
+    )
       throw new BadRequestException('Choisissez un autre rôle.');
   }
 
@@ -237,9 +260,14 @@ export class TeamService {
   // ---------- Côté invité ----------
   private async find(token: string) {
     const [row] = await this.db
-      .select({ invitation: invitations, team: organizations.name })
+      .select({
+        invitation: invitations,
+        team: organizations.name,
+        insurer: insurers.name,
+      })
       .from(invitations)
       .leftJoin(organizations, eq(organizations.id, invitations.organizationId))
+      .leftJoin(insurers, eq(insurers.id, invitations.insurerId))
       .where(
         and(
           eq(invitations.tokenHash, digest(token)),
@@ -251,8 +279,13 @@ export class TeamService {
   }
 
   async read(token: string) {
-    const { invitation: i, team } = await this.find(token);
-    return { email: i.email, access: i.access, team: team ?? '8Tickets' };
+    const { invitation: i, team, insurer } = await this.find(token);
+    return {
+      email: i.email,
+      access: i.access,
+      team: team ?? insurer ?? '8Tickets',
+      ...(insurer && { insurer: true }),
+    };
   }
 
   /** Le lien reçu prouve l'adresse : pas de code en plus. */
@@ -278,8 +311,13 @@ export class TeamService {
           name,
           passwordHash,
           access: i.access,
-          role: i.organizationId ? 'organizer' : 'admin',
+          role: i.insurerId
+            ? 'insurer'
+            : i.organizationId
+              ? 'organizer'
+              : 'admin',
           organizationId: i.organizationId,
+          insurerId: i.insurerId,
         })
         .onConflictDoNothing()
         .returning();

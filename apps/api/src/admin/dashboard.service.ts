@@ -85,7 +85,7 @@ export class DashboardService {
         .execute(
           sql`
         select count(*)::int as orders,
-               coalesce(sum(total_xof - fee_xof), 0)::float8 as "grossXof",
+               coalesce(sum(total_xof - fee_xof - insurance_xof), 0)::float8 as "grossXof",
                coalesce(sum(commission_xof), 0)::float8 as "commissionXof",
                coalesce(sum(fee_xof), 0)::float8 as "feesXof",
                (select count(*)::int from order_seats s join orders p on p.id = s.order_id
@@ -115,16 +115,20 @@ export class DashboardService {
               and ((status in ('expired', 'cancelled') and paid_at is null) or (status = 'pending' and expires_at <= now()))) as abandoned,
           (select count(*)::int from payments p join orders o on o.id = p.order_id
               where o.event_id = ${id} and p.status = 'refund_due')
-            + (select count(*)::int from resales where event_id = ${id} and status = 'sold' and refunded_at is null and back_xof > 0) as "refundCount",
+            + (select count(*)::int from resales where claim_id is null and event_id = ${id} and status = 'sold' and refunded_at is null and back_xof > 0)
+            + (select count(*)::int from claims c join policies y on y.id = c.policy_id join orders o on o.id = y.order_id where o.event_id = ${id} and c.status = 'accepted' and c.refunded_at is null) as "refundCount",
           (select coalesce(sum(coalesce(p.refund_xof, p.amount_xof)), 0)::float8 from payments p join orders o on o.id = p.order_id
               where o.event_id = ${id} and p.status = 'refund_due')
-            + (select coalesce(sum(back_xof), 0)::float8 from resales where event_id = ${id} and status = 'sold' and refunded_at is null) as "refundXof",
+            + (select coalesce(sum(back_xof), 0)::float8 from resales where claim_id is null and event_id = ${id} and status = 'sold' and refunded_at is null)
+            + (select coalesce(sum(y.price_xof), 0)::float8 from claims c join policies y on y.id = c.policy_id join orders o on o.id = y.order_id where o.event_id = ${id} and c.status = 'accepted' and c.refunded_at is null) as "refundXof",
           (select count(*)::int from payments p join orders o on o.id = p.order_id
               where o.event_id = ${id} and p.status = 'refunded')
-            + (select count(*)::int from resales where event_id = ${id} and refunded_at is not null) as "refundedCount",
+            + (select count(*)::int from resales where claim_id is null and event_id = ${id} and refunded_at is not null)
+            + (select count(*)::int from claims c join policies y on y.id = c.policy_id join orders o on o.id = y.order_id where o.event_id = ${id} and c.status = 'accepted' and c.refunded_at is not null) as "refundedCount",
           (select coalesce(sum(coalesce(p.refund_xof, p.amount_xof)), 0)::float8 from payments p join orders o on o.id = p.order_id
               where o.event_id = ${id} and p.status = 'refunded')
-            + (select coalesce(sum(back_xof), 0)::float8 from resales where event_id = ${id} and refunded_at is not null) as "refundedXof",
+            + (select coalesce(sum(back_xof), 0)::float8 from resales where claim_id is null and event_id = ${id} and refunded_at is not null)
+            + (select coalesce(sum(y.price_xof), 0)::float8 from claims c join policies y on y.id = c.policy_id join orders o on o.id = y.order_id where o.event_id = ${id} and c.status = 'accepted' and c.refunded_at is not null) as "refundedXof",
           (select count(*)::int from orders where event_id = ${id} and status = 'cancelled' and paid_at is not null) as "toTell",
           (select count(*)::int from orders where event_id = ${id} and status = 'cancelled' and paid_at is not null
               and (cancel_told_at is null or email is null)

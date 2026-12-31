@@ -6,8 +6,9 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { MailError, Mailer } from '@nestjs/mail';
-import { and, asc, desc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { Mailer } from '@nestjs/mail';
+import { and, asc, eq, gt, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { tellBuyer } from '../common/tell-buyer.js';
 import { DB, type Database } from '../db/db.module.js';
 import {
   events,
@@ -15,14 +16,11 @@ import {
   orders,
   orderSeats,
   payments,
-  pushDevices,
   ticketTypes,
 } from '../db/schema.js';
-import { PlanMail } from '../mail/mails-gestion.js';
 import { backXof } from '../orders/orders.service.js';
 import { when } from '../orders/ticket-mail.service.js';
 import { discreet } from '../passes/masked.js';
-import { keyName } from '../passes/seal.js';
 import { FirebaseSender } from '../push/firebase.sender.js';
 import { type Scope, SellService } from '../sell/sell.service.js';
 import {
@@ -475,46 +473,12 @@ export class InstalmentsService
     }
   }
 
-  /** Téléphones et e-mail. Noté avant l'envoi, et remis comme avant si rien n'est parti. */
+  /** Noté avant l'envoi, et remis comme avant si rien n'est parti. */
   private async tell({ order, plan }: Row, mark: Partial<Plan>, m: Message) {
     const mine = eq(instalmentPlans.orderId, order.id);
     await this.db.update(instalmentPlans).set(mark).where(mine);
-    let sent = 0,
-      again = false;
-    if (this.firebase.ready) {
-      const devices = await this.db
-        .select()
-        .from(pushDevices)
-        .where(
-          and(eq(pushDevices.orderId, order.id), isNull(pushDevices.passId)),
-        )
-        .orderBy(desc(pushDevices.createdAt));
-      for (const d of devices) {
-        const done = await this.firebase.send(d.token, {
-          title: m.title,
-          body: m.lines.join(' '),
-          ticket: keyName(order.token)!,
-        });
-        if (done === 'ok') sent++;
-        if (done === 'later') again = true;
-        if (done === 'gone')
-          await this.db
-            .delete(pushDevices)
-            .where(eq(pushDevices.token, d.token));
-      }
-    }
-    if (order.email)
-      try {
-        await this.mailer.send(PlanMail, {
-          to: order.email,
-          data: { ...m, token: order.token },
-        });
-        sent++;
-      } catch (e) {
-        this.log.error(`Commande ${order.id} : ${String(e)}`);
-        again ||= !(e instanceof MailError && e.permanent);
-      }
-    if (again && !sent)
+    const { db, mailer, firebase, log } = this;
+    if (!(await tellBuyer({ db, mailer, firebase, log }, order, m)))
       await this.db
         .update(instalmentPlans)
         .set(

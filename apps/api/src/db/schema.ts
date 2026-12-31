@@ -19,6 +19,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { Papier, Plan, PorteEvenement, Zones } from '../halls/plan.js';
 import type { Cause, Mode, Rules } from '../instalments/rules.js';
+import type { ClaimStatus, Cover } from '../insurance/insurance.rules.js';
 import type { ResaleStatus } from '../resale/resale.rules.js';
 
 const createdAt = () =>
@@ -28,6 +29,8 @@ export const userRole = pgEnum('user_role', [
   'organizer',
   'admin',
   'super_admin',
+  /** Personne d'une compagnie d'assurance : elle a son propre espace. */
+  'insurer',
 ]);
 export const eventStatus = pgEnum('event_status', [
   'draft',
@@ -69,6 +72,7 @@ export const users = pgTable(
     /** Ce que cette personne peut faire dans sa structure, ou dans l'équipe 8Tickets pour un `admin`. */
     access: text().$type<Access>().notNull().default('owner'),
     organizationId: uuid('organization_id').references(() => organizations.id),
+    insurerId: uuid('insurer_id').references((): AnyPgColumn => insurers.id),
     createdAt: createdAt(),
   },
   (t) => [
@@ -76,7 +80,7 @@ export const users = pgTable(
     check(
       // Le super admin crée aussi des événements : il a sa propre structure.
       'users_creator_has_organization',
-      sql`${t.role} = 'admin' or ${t.organizationId} is not null`,
+      sql`${t.role} = 'admin' or ${t.organizationId} is not null or ${t.insurerId} is not null`,
     ),
   ],
 );
@@ -125,6 +129,10 @@ export const invitations = pgTable(
     organizationId: uuid('organization_id').references(() => organizations.id, {
       onDelete: 'cascade',
     }),
+    /** Rempli : l'équipe de cette compagnie d'assurance. */
+    insurerId: uuid('insurer_id').references((): AnyPgColumn => insurers.id, {
+      onDelete: 'cascade',
+    }),
     email: text().notNull(),
     access: text().$type<Access>().notNull(),
     /** Empreinte du lien secret. */
@@ -135,7 +143,7 @@ export const invitations = pgTable(
   (t) => [
     uniqueIndex('invitations_token_idx').on(t.tokenHash),
     unique('invitations_person')
-      .on(t.organizationId, t.email)
+      .on(t.organizationId, t.insurerId, t.email)
       .nullsNotDistinct(),
   ],
 );
@@ -248,6 +256,8 @@ export const events = pgTable(
     resale: boolean().notNull().default(false),
     /** Coupée par le super admin : l'organisateur ne peut pas la rouvrir. */
     resaleBlocked: boolean('resale_blocked').notNull().default(false),
+    /** Le super admin ne veut pas d'assurance pour cet événement. */
+    insuranceOff: boolean('insurance_off').notNull().default(false),
     /** Billets renforcés (QR tournant, un seul téléphone) ; vide, le réglage général s'applique. */
     secured: boolean(),
     /** Heures entre l'apparition du QR code et l'ouverture des portes ; vide, le réglage général s'applique. */
@@ -373,6 +383,8 @@ export const orders = pgTable(
     commissionBp: integer('commission_bp').notNull().default(0),
     /** Part de 8Tickets sur le prix des billets, en francs entiers : figée avec le taux. */
     commissionXof: integer('commission_xof').notNull().default(0),
+    /** Assurance choisie par l'acheteur, comprise dans le total : ni pour l'organisateur, ni des frais de commande. */
+    insuranceXof: integer('insurance_xof').notNull().default(0),
     totalXof: integer('total_xof').notNull(),
     /** Code promo appliqué ; les prix des places sont déjà réduits. */
     promoId: uuid('promo_id').references((): AnyPgColumn => promos.id),
@@ -454,6 +466,8 @@ export const orderSeats = pgTable(
     passId: uuid('pass_id').references((): AnyPgColumn => passes.id),
     /** Dernier changement de porteur ou de téléphone, à transmettre aux portes. */
     holderAt: timestamp('holder_at', { withTimezone: true }),
+    /** Remboursé par l'assurance : le billet est à elle et n'ouvre plus rien, jusqu'à ce qu'il soit revendu. */
+    claimedAt: timestamp('claimed_at', { withTimezone: true }),
   },
   (t) => [
     // La garantie centrale : une place n'a jamais deux acheteurs.
@@ -506,6 +520,8 @@ export const resales = pgTable(
     orderId: uuid('order_id')
       .notNull()
       .references(() => orders.id, { onDelete: 'cascade' }),
+    /** Remis en vente par l'assurance qui l'a remboursé : `backXof` lui revient. */
+    claimId: uuid('claim_id').references((): AnyPgColumn => claims.id),
     status: text().$type<ResaleStatus>().notNull(),
     /** Prix payé la première fois. */
     priceXof: integer('price_xof').notNull(),
@@ -1205,5 +1221,153 @@ export const paperTickets = pgTable(
   (t) => [
     primaryKey({ columns: [t.batchId, t.number] }),
     uniqueIndex('paper_tickets_seat_idx').on(t.seatId),
+  ],
+);
+
+// ---------- Assurance des billets ----------
+/** Compagnies d'assurance. L'accord (`…Bp`) est au super admin, l'offre à la compagnie. */
+export const insurers = pgTable(
+  'insurers',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    /** Montré au client au moment de payer. */
+    name: text().notNull(),
+    email: text().notNull(),
+    /** Part de 8Tickets sur ce que le client paie pour s'assurer, en points de base. */
+    commissionBp: integer('commission_bp').notNull(),
+    /** Taux le plus haut que la compagnie peut demander. */
+    maxBp: integer('max_bp').notNull(),
+    /** Parts de 8Tickets et de l'organisateur quand un billet remboursé est revendu. */
+    resaleBp: integer('resale_bp').notNull(),
+    organizerBp: integer('organizer_bp').notNull(),
+    /** Ce que paie le client, sur le prix du billet. */
+    rateBp: integer('rate_bp').notNull().default(0),
+    minPriceXof: integer('min_price_xof').notNull().default(0),
+    cases: jsonb().$type<Cover[]>().notNull(),
+    /** Dernier moment pour demander, en heures avant l'événement. */
+    closeHours: integer('close_hours').notNull().default(24),
+    /** Première offre enregistrée ; vide, rien n'est encore proposé aux clients. */
+    offerAt: timestamp('offer_at', { withTimezone: true }),
+    /** Arrêtée par le super admin : plus de vente, mais elle répond toujours aux demandes. */
+    pausedAt: timestamp('paused_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check(
+      'insurers_rates',
+      sql`${t.commissionBp} between 0 and 10000 and ${t.maxBp} between 0 and 10000
+        and ${t.rateBp} between 0 and ${t.maxBp} and ${t.resaleBp} >= 0
+        and ${t.organizerBp} >= 0 and ${t.resaleBp} + ${t.organizerBp} <= 10000`,
+    ),
+  ],
+);
+
+/** Événements choisis par la compagnie. Aucun : elle les couvre tous. */
+export const insurerEvents = pgTable(
+  'insurer_events',
+  {
+    insurerId: uuid('insurer_id')
+      .notNull()
+      .references(() => insurers.id, { onDelete: 'cascade' }),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.insurerId, t.eventId] })],
+);
+
+/** Une place assurée. Les conditions sont celles que le client a acceptées ; elles valent une fois la commande payée. */
+export const policies = pgTable(
+  'policies',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    insurerId: uuid('insurer_id')
+      .notNull()
+      .references(() => insurers.id),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    seatId: uuid('seat_id')
+      .notNull()
+      .references(() => orderSeats.id, { onDelete: 'cascade' }),
+    /** Prix du billet, rendu en entier si le cas est couvert. */
+    priceXof: integer('price_xof').notNull(),
+    premiumXof: integer('premium_xof').notNull(),
+    /** Part de 8Tickets dans `premiumXof`. */
+    commissionXof: integer('commission_xof').notNull(),
+    cases: jsonb().$type<Cover[]>().notNull(),
+    closeHours: integer('close_hours').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('policies_seat_idx').on(t.seatId),
+    index('policies_order_idx').on(t.orderId),
+    index('policies_insurer_idx').on(t.insurerId, t.createdAt),
+  ],
+);
+
+/** Demandes de remboursement d'un billet assuré. */
+export const claims = pgTable(
+  'claims',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    policyId: uuid('policy_id')
+      .notNull()
+      .references(() => policies.id),
+    status: text().$type<ClaimStatus>().notNull().default('sent'),
+    /** Le cas, tel qu'il était écrit dans les conditions. */
+    cause: text().notNull(),
+    /** Nom du client, à comparer avec le justificatif. */
+    name: text().notNull(),
+    note: text(),
+    /** Justificatif chiffré, sur le disque ; vide une fois effacé. */
+    file: text(),
+    fileType: text('file_type').notNull(),
+    /** La compagnie doit répondre avant. */
+    dueAt: timestamp('due_at', { withTimezone: true }).notNull(),
+    /** Pourquoi elle est refusée ou s'est arrêtée : dit au client, tel quel. */
+    reason: text(),
+    decidedBy: uuid('decided_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    changedAt: timestamp('changed_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    refundedAt: timestamp('refunded_at', { withTimezone: true }),
+    refundReference: text('refund_reference'),
+    /** Ce que le client sait déjà : un état, ou « refunded ». */
+    toldAs: text('told_as'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('claims_policy_idx').on(t.policyId),
+    uniqueIndex('claims_one_open_idx')
+      .on(t.policyId)
+      .where(sql`${t.status} in ('sent', 'accepted')`),
+  ],
+);
+
+/** Argent échangé avec une compagnie : `payout` vers elle, `deposit` reçu d'elle. */
+export const insurerMoves = pgTable(
+  'insurer_moves',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    insurerId: uuid('insurer_id')
+      .notNull()
+      .references(() => insurers.id),
+    kind: text().$type<'payout' | 'deposit'>().notNull(),
+    amountXof: integer('amount_xof').notNull(),
+    method: text().notNull(),
+    reference: text(),
+    paidOn: date('paid_on').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('insurer_moves_idx').on(t.insurerId),
+    check('insurer_moves_positive', sql`${t.amountXof} > 0`),
   ],
 );

@@ -4,6 +4,7 @@ import { Icon, type ICONS } from '@/gestion/ico';
 import { nombre, plural } from '@/gestion/format';
 import type { Settings } from '@/gestion/PaymentSettings';
 import type { Annonces, Versions } from '@/gestion/types-app';
+import type { Assurances } from '@/gestion/types-assurances';
 import type { Reventes } from '@/gestion/types-reventes';
 import type { TranchesGenerales } from '@/gestion/types-tranches';
 import { Titre } from '@/gestion/ui';
@@ -15,7 +16,7 @@ const pourcent = (n: number) => `${String(n).replace('.', ',')} %`;
 /** Tous les réglages généraux, avec leur valeur du moment. */
 export default async function Page() {
   await requireRole('super_admin');
-  const [paiements, commission, offerts, reductions, tranches, reventes, protection, annonces, app] = await Promise.all([
+  const [paiements, commission, offerts, reductions, tranches, reventes, protection, annonces, app, assurances] = await Promise.all([
     asUser<Settings>('/admin/payments'),
     asUser<{ percent: number }>('/admin/commission'),
     asUser<{ max: number }>('/admin/free-tickets'),
@@ -25,6 +26,7 @@ export default async function Page() {
     asUser<Protection>('/admin/protection'),
     asUser<Annonces>('/admin/announcements'),
     asUser<Versions>('/admin/app/releases'),
+    asUser<Assurances>('/admin/insurance'),
   ]);
   const moyens = paiements!.methods.filter((m) => m.active).length;
   const groupes: [string, Ligne[]][] = [
@@ -41,6 +43,7 @@ export default async function Page() {
           valeur: tranches!.rules.allowed ? `Autorisé, ${nombre(tranches!.rules.maxPayments)} fois au plus` : 'Interdit',
         },
         { cle: 'revente', icone: 'partage', nom: 'Revente de billets', aide: 'Accord, frais et fin des reventes', valeur: reventes!.rules.on ? `Activée, frais de ${pourcent(reventes!.rules.markupPercent)}` : 'Désactivée' },
+        { cle: 'assurance', icone: 'securite', nom: 'Assurance des billets', aide: 'Activer, et délai de réponse', valeur: assurances!.rules.on ? 'Activée' : 'Désactivée' },
       ],
     ],
     [

@@ -18,7 +18,9 @@ import { ProtectionBillets } from './ProtectionBillets';
 import { ReglagesPapier, ReglagesPortes } from './ReglagesPlaces';
 import { Report } from './Report';
 import { Tranches } from './Tranches';
+import { AssuranceDe } from './Assurances';
 import { ReventeDe } from './ReglesRevente';
+import type { AssuranceEvenement } from './types-assurances';
 import type { ReventeEvenement } from './types-reventes';
 import type { TranchesEvenement } from './types-tranches';
 import { moment, Rayons, rayons, Resume, Situation } from './Taches';
@@ -31,7 +33,7 @@ import { Chiffre, Etat, Groupe, Rangee, Remplissage, Titre } from './ui';
  * En ligne, une phrase dit où il en est, puis chaque chose à faire a sa propre page (`onglet`).
  * `email`, `defaultRate`, `freeGeneral` et `promosGeneral` : réglages généraux, donnés au super admin seulement. `agents` : nombre de personnes qui peuvent scanner.
  */
-export function Fiche({ event: e, halls, owner, direct = false, base, email, defaultRate, freeGeneral, promosGeneral, protection, onglet, lecture = false, bilan, agents, now, tranches, revente }: { revente?: ReventeEvenement; tranches?: TranchesEvenement; event: ManagedEvent; halls: Venue[]; owner: boolean; direct?: boolean; base: string; email?: boolean; defaultRate?: number; freeGeneral?: number; promosGeneral?: boolean; protection?: Protection; onglet?: string; lecture?: boolean; bilan?: EventSummary; agents?: number; now: number }) {
+export function Fiche({ event: e, halls, owner, direct = false, base, email, defaultRate, freeGeneral, promosGeneral, protection, onglet, lecture = false, bilan, agents, now, tranches, revente, assurance }: { assurance?: AssuranceEvenement; revente?: ReventeEvenement; tranches?: TranchesEvenement; event: ManagedEvent; halls: Venue[]; owner: boolean; direct?: boolean; base: string; email?: boolean; defaultRate?: number; freeGeneral?: number; promosGeneral?: boolean; protection?: Protection; onglet?: string; lecture?: boolean; bilan?: EventSummary; agents?: number; now: number }) {
   const sa = email !== undefined;
   const editable = owner && (e.status === 'draft' || e.status === 'rejected');
   // Absent quand on regarde en assistant : le serveur ne l'envoie pas.
@@ -74,6 +76,7 @@ export function Fiche({ event: e, halls, owner, direct = false, base, email, def
           {tache.cle === 'promo' && <Promotion event={e} argent={argent} vue="promo" createur={owner} />}
           {tache.cle === 'tranches' && tranches && <Tranches key={JSON.stringify(tranches.rules)} id={e.id} donnees={tranches} sa={sa} />}
           {tache.cle === 'revente' && revente && <ReventeDe id={e.id} donnees={revente} sa={sa} lecture={lecture} />}
+          {tache.cle === 'assurance' && assurance && <AssuranceDe id={e.id} donnees={assurance} />}
           {tache.cle === 'vente' && (
             <Groupe titre="Vente" note="Les billets déjà vendus restent valables, que la vente soit ouverte ou non.">
               <Vente key={`${e.salesOpen}${e.salesOpenAt}`} id={e.id} open={e.salesOpen} opensAt={e.salesOpenAt} owner={owner} />

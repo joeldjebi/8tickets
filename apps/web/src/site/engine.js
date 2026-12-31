@@ -9,6 +9,7 @@ import { telecharger } from './telecharger.js';
 import { brancherSuivi, choix, details, fini, MOYENS, suivi as suiviTranches, verse, verser } from './tranches.js';
 import { arrivee, brancherPartage, brancherPromo, codePromo, lienAgenda, lienCarte, partage, prevenir, venuDe } from './vendre.js';
 import { reventes, vendus } from './revente.js';
+import { brancherAssurance, carteAssurance, rembourses } from './assurance.js';
 import { pied, vedette } from './vedette.js';
 
 /**
@@ -1149,9 +1150,9 @@ export function startSite(root, { events: data, options, order }) {
       const gratuit = !o.totalXof;
       if (!PAY[S.pay]) S.pay = 0;
       $('#paiement').innerHTML =
-        `<form id="payform">${enCours ? suiviTranches(o, o.seats.map(placeDe).join(' ; '), F) : `<p class="hold">${o.seats.length > 1 ? 'Places gardées' : 'Place gardée'} pendant <b id="clock"></b></p><h1 class="somme">${[...F(o.totalXof)].map((c, i) => `<i style="--n:${i}">${c}</i>`).join('')}</h1>${choix(o, tranche, S.verse, F)}`}<div class="methods${LOGOS ? ' logos' : ''}" role="radiogroup" aria-label="Moyen de paiement">${gratuit ? '' : PAY.map(([n, c, k], i) => `<label style="--c:${c};--k:${k}"><input type="radio" name="pay" id="pay${i}" value="${i}" ${i === S.pay ? 'checked' : ''}><span class="way">${mark(WAYS[i])}<span${LOGOS ? ' class="vh"' : ''}>${n}</span></span></label>`).join('')}</div>
-        <div class="ligne">${enCours ? verser(o, S.verse, F) : `<label class="tel mail" for="mail"><span>${o.seats.length > 1 ? 'E-mail pour recevoir vos billets' : 'E-mail pour recevoir votre billet'}${o.emailRequired || tranche ? '' : ' (facultatif)'}</span><input id="mail" type="email" autocomplete="email" maxlength="200" placeholder="nom@exemple.com" value="${esc(S.mail)}" ${o.emailRequired || tranche ? 'required' : ''}><small>${tranche ? 'Vous y recevrez aussi le suivi de vos versements.' : 'Il sert aussi à les retrouver si vous changez de téléphone.'}</small></label>`}<label class="tel" for="tel"><span>${gratuit ? 'Votre numéro' : 'Numéro Mobile Money'}</span><input id="tel" inputmode="tel" autocomplete="off" placeholder="07 00 00 00 00" value="${esc(S.tel)}"></label><p class="cardnote" hidden>Vous passerez par une page bancaire sécurisée.</p><button class="btn">${gratuit ? 'Confirmer' : tranche ? 'Verser' : 'Payer'}</button></div><p class="demo" role="status"></p>${TEXTES_VISIBLES ? `<p class="demo">En ${gratuit ? 'confirmant' : 'payant'}, vous acceptez les <a href="/conditions-de-vente" target="_blank">conditions de vente</a>.</p>` : ''}${enCours ? details(o, F) : ''}</form>
-        <div class="recap"><div>${cover(S.e, 'vt')}</div><ul><li><b>${esc(e.n)}</b></li>${o.seats.map((s) => `<li><span>${placeDe(s)}</span><span>${F(s.fullXof ?? s.priceXof)}</span></li>`).join('')}<li><span>${o.resale ? 'Frais de revente' : 'Frais de commande'}</span><span>${F(o.feeXof)}</span></li>${o.resale ? '<li class="rendu">Billet en revente, confirmé par 8Tickets. Il sera à votre nom et ne pourra pas être revendu.</li>' : ''}</ul>${enCours ? '' : codePromo(o, F)}</div>`;
+        `<form id="payform">${enCours ? suiviTranches(o, o.seats.map(placeDe).join(' ; '), F) : `<p class="hold">${o.seats.length > 1 ? 'Places gardées' : 'Place gardée'} pendant <b id="clock"></b></p><h1 class="somme">${[...F(o.totalXof)].map((c, i) => `<i style="--n:${i}">${c}</i>`).join('')}</h1>${choix(o, tranche, S.verse, F)}${carteAssurance(o, F)}`}<div class="methods${LOGOS ? ' logos' : ''}" role="radiogroup" aria-label="Moyen de paiement">${gratuit ? '' : PAY.map(([n, c, k], i) => `<label style="--c:${c};--k:${k}"><input type="radio" name="pay" id="pay${i}" value="${i}" ${i === S.pay ? 'checked' : ''}><span class="way">${mark(WAYS[i])}<span${LOGOS ? ' class="vh"' : ''}>${n}</span></span></label>`).join('')}</div>
+        <div class="ligne">${enCours ? verser(o, S.verse, F) : `<label class="tel mail" for="mail"><span>${o.seats.length > 1 ? 'E-mail pour recevoir vos billets' : 'E-mail pour recevoir votre billet'}${o.emailRequired || tranche ? '' : ' (facultatif)'}</span><input id="mail" type="email" autocomplete="email" maxlength="200" placeholder="nom@exemple.com" value="${esc(S.mail)}" ${o.emailRequired || tranche ? 'required' : ''}><small>${tranche ? 'Vous y recevrez aussi le suivi de vos versements.' : 'Il sert aussi à les retrouver si vous changez de téléphone.'}</small></label>`}<label class="tel" for="tel"><span>${gratuit ? 'Votre numéro' : 'Numéro Mobile Money'}</span><input id="tel" inputmode="tel" autocomplete="off" placeholder="07 00 00 00 00" value="${esc(S.tel)}"></label><p class="cardnote" hidden>Vous passerez par une page bancaire sécurisée.</p><button class="btn">${gratuit ? 'Confirmer' : tranche ? 'Verser' : o.insurance ? `Payer ${F(o.totalXof)}` : 'Payer'}</button></div><p class="demo" role="status"></p>${TEXTES_VISIBLES ? `<p class="demo">En ${gratuit ? 'confirmant' : 'payant'}, vous acceptez les <a href="/conditions-de-vente" target="_blank">conditions de vente</a>.</p>` : ''}${enCours ? details(o, F) : ''}</form>
+        <div class="recap"><div>${cover(S.e, 'vt')}</div><ul><li><b>${esc(e.n)}</b></li>${o.seats.map((s) => `<li><span>${placeDe(s)}</span><span>${F(s.fullXof ?? s.priceXof)}</span></li>`).join('')}<li><span>${o.resale ? 'Frais de revente' : 'Frais de commande'}</span><span>${F(o.feeXof)}</span></li>${o.insurance?.on ? `<li><span>Assurance</span><span>${F(o.insurance.premiumXof)}</span></li>` : ''}${o.resale ? '<li class="rendu">Billet en revente, confirmé par 8Tickets. Il sera à votre nom et ne pourra pas être revendu.</li>' : ''}</ul>${enCours ? '' : codePromo(o, F)}</div>`;
       if (enCours)
         brancherSuivi($('#paiement'), o, (n, erreur) => {
           if (page !== 'paiement' || S.order?.token !== o.token) return;
@@ -1167,6 +1168,14 @@ export function startSite(root, { events: data, options, order }) {
         S.promo = n.promo ?? '';
         commande(n);
         swap(() => pages.paiement());
+      });
+      brancherAssurance($('#assurer'), o.token, (n) => {
+        if (page !== 'paiement' || S.order?.token !== o.token) return;
+        commande(n);
+        swap(() => {
+          pages.paiement();
+          $('[name=assurance]')?.focus({ preventScroll: true });
+        });
       });
       horloge();
       const ferme = !gratuit && !PAY.length;
@@ -1619,12 +1628,22 @@ export function startSite(root, { events: data, options, order }) {
       o = S.order,
       seats = o.seats,
       n = seats.length,
-      v = vendus(o, F);
+      vente = vendus(o, F),
+      rendu = rembourses(o, F),
+      // Plus aucun billet à montrer : tous revendus, ou remboursés par l'assurance.
+      v =
+        vente && rendu
+          ? {
+              titre: `${rendu.titre}, billet revendu`,
+              texte: `${rendu.texte} ${vente.texte}`,
+              tous: rendu.nombre + seats.filter((s) => s.resale?.state === 'sold').length === n,
+            }
+          : vente || (rendu && { ...rendu, tous: rendu.nombre === n });
     document.body.style.cssText = ROUGE;
     $('#paiement').style.cssText = '';
     document.body.classList.add('surcouleur');
     $('#paiement').innerHTML =
-      `<div class="ok"><h1>${v?.tous ? v.titre : n > 1 ? 'Vos billets sont prêts' : 'Votre billet est prêt'}</h1>${v ? `<p>${v.tous ? '' : `<b>${v.titre}.</b> `}${v.texte}</p>` : ''}${v?.tous ? '<p>L’ancien billet ne marche plus.</p>' : `<p>${o.receivedFrom == null ? '' : `<b>${recuDe(o)}</b><br>`}${o.secured ? `Ouvrez-${n > 1 ? 'les' : 'le'} sur le téléphone que vous aurez à l’entrée : ${n > 1 ? 'ils ne s’affichent' : 'il ne s’affiche'} que sur un seul. Le QR code apparaîtra le ${jourHeure(o.revealAt)}.` : `Montrez le QR code à l’entrée. Portes à ${e.o}.`}${S.order.sentTo ? `<br>${n > 1 ? 'Ils sont' : 'Il est'} aussi envoyé${n > 1 ? 's' : ''} à ${esc(S.order.sentTo)}.` : ''}</p>`}<div class="out">${seats.map((s, i) => `<div style="--i:${i};--r:${(i - (n - 1) / 2) * 2.4}deg">${ticket(S.e, placeDe(s), s.qr, s.resale?.state === 'sold' ? 'Revendu' : s.sent ? 'Envoyé' : o.secured ? 'QR code sur votre téléphone' : '', s.entrance)}</div>`).join('')}</div>${v?.tous ? '' : `<div class="garder"><a class="btn" href="/billet/${S.order.token}">${o.secured ? `Ouvrir ${n > 1 ? 'mes billets' : 'mon billet'}` : 'Présenter à l’entrée'}</a><a class="btn" href="/api/orders/${S.order.token}/tickets/pdf" download>Télécharger ${o.secured ? 'le reçu' : 'en PDF'}</a></div>`}<p class="note" role="alert" hidden></p>${seats.some((s) => s.resale?.state === 'possible') ? `<p class="empeche">Un empêchement ? <a href="/billet/${o.token}">Revendre ${n > 1 ? 'un billet' : 'mon billet'}</a></p>` : ''}${v?.tous ? '' : `<div class="autour">${lienAgenda(e)}${lienCarte(e)}${partage(e, date(e))}</div>`}<button class="btn ligne2" data-home>Voir d’autres événements</button></div>`;
+      `<div class="ok"><h1>${v?.tous ? v.titre : n > 1 ? 'Vos billets sont prêts' : 'Votre billet est prêt'}</h1>${v ? `<p>${v.tous ? '' : `<b>${v.titre}.</b> `}${v.texte}</p>` : ''}${v?.tous ? '<p>L’ancien billet ne marche plus.</p>' : `<p>${o.receivedFrom == null ? '' : `<b>${recuDe(o)}</b><br>`}${o.secured ? `Ouvrez-${n > 1 ? 'les' : 'le'} sur le téléphone que vous aurez à l’entrée : ${n > 1 ? 'ils ne s’affichent' : 'il ne s’affiche'} que sur un seul. Le QR code apparaîtra le ${jourHeure(o.revealAt)}.` : `Montrez le QR code à l’entrée. Portes à ${e.o}.`}${S.order.sentTo ? `<br>${n > 1 ? 'Ils sont' : 'Il est'} aussi envoyé${n > 1 ? 's' : ''} à ${esc(S.order.sentTo)}.` : ''}</p>`}<div class="out">${seats.map((s, i) => `<div style="--i:${i};--r:${(i - (n - 1) / 2) * 2.4}deg">${ticket(S.e, placeDe(s), s.qr, s.resale?.state === 'sold' ? 'Revendu' : s.insurance?.state === 'accepted' ? 'Remboursé' : s.sent ? 'Envoyé' : o.secured ? 'QR code sur votre téléphone' : '', s.entrance)}</div>`).join('')}</div>${v?.tous ? '' : `<div class="garder"><a class="btn" href="/billet/${S.order.token}">${o.secured ? `Ouvrir ${n > 1 ? 'mes billets' : 'mon billet'}` : 'Présenter à l’entrée'}</a><a class="btn" href="/api/orders/${S.order.token}/tickets/pdf" download>Télécharger ${o.secured ? 'le reçu' : 'en PDF'}</a></div>`}<p class="note" role="alert" hidden></p>${seats.some((s) => s.insurance?.state === 'sent') ? `<p class="empeche">Demande de remboursement envoyée. <a href="/billet/${o.token}">La suivre</a></p>` : seats.some((s) => s.insurance?.canAsk) ? `<p class="empeche">Un empêchement ? Votre billet est assuré. <a href="/billet/${o.token}">Demander le remboursement</a></p>` : seats.some((s) => s.resale?.state === 'possible') ? `<p class="empeche">Un empêchement ? <a href="/billet/${o.token}">Revendre ${n > 1 ? 'un billet' : 'mon billet'}</a></p>` : ''}${v?.tous ? '' : `<div class="autour">${lienAgenda(e)}${lienCarte(e)}${partage(e, date(e))}</div>`}<button class="btn ligne2" data-home>Voir d’autres événements</button></div>`;
     document.body.dataset.ok = 1;
     portefeuilles();
   }

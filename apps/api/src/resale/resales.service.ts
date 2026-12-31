@@ -8,25 +8,19 @@ import {
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
-import { MailError, Mailer } from '@nestjs/mail';
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { Mailer } from '@nestjs/mail';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { AuditService } from '../audit/audit.service.js';
 import type { CurrentUser } from '../auth/auth.service.js';
+import { type BuyerMessage, tellBuyer } from '../common/tell-buyer.js';
 import { DB, type Database, type Tx } from '../db/db.module.js';
-import {
-  events,
-  orders,
-  orderSeats,
-  pushDevices,
-  resales,
-  users,
-} from '../db/schema.js';
+import { events, orders, orderSeats, resales, users } from '../db/schema.js';
 import { placeLabel } from '../halls/plan.js';
-import { PlanMail, ResaleAskMail } from '../mail/mails-gestion.js';
+import { ResaleAskMail } from '../mail/mails-gestion.js';
 import { type Holder, holderOf, owns } from '../passes/holder.js';
 import { checkSigned } from '../passes/passes.service.js';
 import { protectionOf } from '../passes/protection.js';
-import { keyName, refOf } from '../passes/seal.js';
+import { refOf } from '../passes/seal.js';
 import { FirebaseSender } from '../push/firebase.sender.js';
 import { type Scope, SellService } from '../sell/sell.service.js';
 import type { ResellDto } from './resale.dto.js';
@@ -110,6 +104,7 @@ export class ResalesService
         .where(
           and(
             eq(resales.orderId, holder.order.id),
+            isNull(resales.claimId),
             inArray(resales.status, ['requested', 'listed']),
           ),
         )
@@ -172,7 +167,9 @@ export class ResalesService
                r.back_xof as "backXof", r.organizer_xof as "organizerXof",
                ${iso('r.created_at')} as "askedAt", ${iso('r.changed_at')} as "changedAt",
                ${iso('r.refunded_at')} as "refundedAt",
-               s.seat, s.category, o.phone, o.email,
+               s.seat, s.category, i.name as insurer,
+               case when r.claim_id is null then o.phone end as phone,
+               case when r.claim_id is null then o.email end as email,
                e.id as "eventId", e.title as event, ${iso('e.starts_at')} as "startsAt",
                exists (select 1 from orders b where b.resale_id = r.id
                          and b.status = 'pending' and b.expires_at > now()) as buying
@@ -180,6 +177,9 @@ export class ResalesService
           join order_seats s on s.id = r.seat_id
           join orders o on o.id = r.order_id
           join events e on e.id = r.event_id
+          left join claims c on c.id = r.claim_id
+          left join policies p on p.id = c.policy_id
+          left join insurers i on i.id = p.insurer_id
          where true ${event ? sql`and r.event_id = ${event}` : sql``}
          order by (r.status = 'requested') desc,
                   case when r.status = 'requested' then r.created_at end,
@@ -192,8 +192,9 @@ export class ResalesService
         select count(*) filter (where status = 'requested')::int as requested,
                count(*) filter (where status = 'listed')::int as listed,
                count(*) filter (where status = 'sold')::int as sold,
-               coalesce(sum(markup_xof - organizer_xof) filter (where status = 'sold'), 0)::float8 as "earnedXof",
-               coalesce(sum(back_xof) filter (where status = 'sold' and refunded_at is null), 0)::float8 as "toPayXof"
+               coalesce(sum(case when claim_id is null then markup_xof - organizer_xof
+                 else price_xof - back_xof - organizer_xof end) filter (where status = 'sold'), 0)::float8 as "earnedXof",
+               coalesce(sum(back_xof) filter (where status = 'sold' and refunded_at is null and claim_id is null), 0)::float8 as "toPayXof"
           from resales where true ${event ? sql`and event_id = ${event}` : sql``}`)
     ).rows;
     return { rules, totals, list };
@@ -274,7 +275,7 @@ export class ResalesService
                count(*) filter (where status = 'listed')::int as listed,
                count(*) filter (where status = 'sold')::int as sold,
                coalesce(sum(organizer_xof) filter (where status = 'sold'), 0)::float8 as "organizerXof"
-          from resales where event_id = ${id}`)
+          from resales where event_id = ${id} and claim_id is null`)
     ).rows;
     return {
       /** Ouvert en général par le super admin : sans cela, le bouton ne sert à rien. */
@@ -369,6 +370,8 @@ export class ResalesService
         and(
           sql`(${resales.changedAt} > ${new Date(Date.now() - WEEK)} or ${resales.refundedAt} > ${new Date(Date.now() - WEEK)})`,
           inArray(resales.status, ['listed', 'refused', 'closed', 'sold']),
+          // Remis en vente par l'assurance : l'ancien acheteur n'a rien à en savoir.
+          isNull(resales.claimId),
           sql`${resales.toldAs} is distinct from (case when ${resales.refundedAt} is not null then 'refunded' else ${resales.status} end)`,
           // Remis « à faire » par erreur corrigée : le vendeur ne reçoit pas deux fois la nouvelle.
           sql`${resales.toldAs} is distinct from 'refunded'`,
@@ -437,51 +440,17 @@ export class ResalesService
     }
   }
 
-  /** Téléphones et e-mail. Noté avant l'envoi, et remis comme avant si rien n'est parti. */
+  /** Noté avant l'envoi, et remis comme avant si rien n'est parti. */
   private async tell(
     order: typeof orders.$inferSelect,
     r: Resale,
     toldAs: string,
-    m: { title: string; lines: string[]; button: string },
+    m: BuyerMessage,
   ) {
     const mine = eq(resales.id, r.id);
     await this.db.update(resales).set({ toldAs }).where(mine);
-    let sent = 0,
-      again = false;
-    if (this.firebase.ready) {
-      const devices = await this.db
-        .select()
-        .from(pushDevices)
-        .where(
-          and(eq(pushDevices.orderId, order.id), isNull(pushDevices.passId)),
-        )
-        .orderBy(desc(pushDevices.createdAt));
-      for (const d of devices) {
-        const done = await this.firebase.send(d.token, {
-          title: m.title,
-          body: m.lines.join(' '),
-          ticket: keyName(order.token)!,
-        });
-        if (done === 'ok') sent++;
-        if (done === 'later') again = true;
-        if (done === 'gone')
-          await this.db
-            .delete(pushDevices)
-            .where(eq(pushDevices.token, d.token));
-      }
-    }
-    if (order.email)
-      try {
-        await this.mailer.send(PlanMail, {
-          to: order.email,
-          data: { ...m, token: order.token },
-        });
-        sent++;
-      } catch (e) {
-        this.log.error(`Revente ${r.id} : ${String(e)}`);
-        again ||= !(e instanceof MailError && e.permanent);
-      }
-    if (again && !sent)
+    const { db, mailer, firebase, log } = this;
+    if (!(await tellBuyer({ db, mailer, firebase, log }, order, m)))
       await this.db.update(resales).set({ toldAs: r.toldAs }).where(mine);
   }
 

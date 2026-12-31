@@ -36,6 +36,11 @@ import { protectionOf } from '../passes/protection.js';
 import { keyName, refOf } from '../passes/seal.js';
 import { planView } from '../instalments/plans.js';
 import {
+  insure,
+  insuranceView,
+  insuredStates,
+} from '../insurance/insurance.js';
+import {
   applyPromo,
   hasPromos,
   promoCode,
@@ -282,6 +287,12 @@ export class OrdersService {
     return this.view(token);
   }
 
+  /** Le client assure ses billets, ou change d'avis. */
+  async insure(token: string, on: boolean) {
+    await insure(this.db, token, on);
+    return this.view(token);
+  }
+
   /** Ce que voit l'acheteur. Les QR codes n'existent qu'une fois la commande payée. */
   async view(token: string) {
     const holder = await holderOf(this.db, token);
@@ -307,7 +318,10 @@ export class OrdersService {
     ]);
     const paid = order.status === 'paid';
     const email = emailOf(holder);
-    const selling = await resaleStates(this.db, holder, seats, event);
+    const [selling, insured] = await Promise.all([
+      resaleStates(this.db, holder, seats, event),
+      insuredStates(this.db, holder, seats, event),
+    ]);
     const left = Math.max(
       0,
       Math.ceil((order.expiresAt.getTime() - Date.now()) / 1000),
@@ -377,9 +391,16 @@ export class OrdersService {
             promos:
               order.status === 'pending' &&
               (await hasPromos(this.db, order.eventId)),
+            /** Assurance proposée, ou choisie ; vide, elle n'existe pas pour ces places. */
+            insurance:
+              order.status === 'pending' || order.insuranceXof
+                ? await insuranceView(this.db, order, event)
+                : null,
           }),
       emailRequired:
         !!resold ||
+        // La réponse de l'assurance arrive par e-mail.
+        (!pass && order.insuranceXof > 0) ||
         protection.secured ||
         (event.emailRequired ?? (await this.emailRequired())),
       /** Billets renforcés : pas de QR code ici, le téléphone porteur le fabrique. */
@@ -412,6 +433,7 @@ export class OrdersService {
               ? { ref: refOf(s.id) }
               : { code: s.code, qr: qrPath(s.code) }),
         ...(selling.has(s.id) ? { resale: selling.get(s.id) } : {}),
+        ...(insured.has(s.id) ? { insurance: insured.get(s.id) } : {}),
       })),
     };
   }
@@ -434,7 +456,7 @@ export class OrdersService {
 
   /** Sans e-mail alors qu'il est exigé, l'achat s'arrête avant tout paiement. */
   async checkEmail(
-    { eventId, resaleId }: typeof orders.$inferSelect,
+    { eventId, resaleId, insuranceXof }: typeof orders.$inferSelect,
     email: string | null | undefined,
   ) {
     if (email) return;
@@ -446,6 +468,8 @@ export class OrdersService {
     if (
       // Le billet revendu porte l'adresse de son nouveau propriétaire.
       resaleId ||
+      // La réponse de l'assurance arrive par e-mail.
+      insuranceXof ||
       (await protectionOf(this.db, event)).secured ||
       (event.emailRequired ?? (await this.emailRequired()))
     )

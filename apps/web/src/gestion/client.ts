@@ -19,4 +19,6 @@ export async function send<T = unknown>(path: string, method = 'POST', body?: un
   if (res.status < 500 && m) throw new Error((Array.isArray(m) ? m[0] : m).replace(/^ticketTypes\.\d+\./, ''));
   throw new Error('Un problème est survenu de notre côté. Réessayez dans un instant.');
 }
+/** Première page de l'espace de chacun. */
+export const espaceDe = (role: string) => (role === 'organizer' ? '/organisateur' : role === 'insurer' ? '/assurance' : '/admin');
 export const reason = (e: unknown) => (e instanceof Error ? e.message : 'Un problème est survenu.');

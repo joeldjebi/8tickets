@@ -57,6 +57,11 @@ export default function Page() {
       </p>
       <p>Revendre un billet 8Tickets par un autre moyen n’offre aucune garantie à l’acheteur : nous ne pouvons pas vérifier un billet vendu ailleurs.</p>
 
+      <p>
+        <b>Assurer son billet.</b> Pour certains événements, une compagnie d’assurance, nommée sur la page de paiement, propose d’assurer votre billet. C’est votre choix : la case n’est jamais cochée d’avance. Son prix, les cas couverts, les justificatifs demandés et la date limite pour demander sont affichés avant de payer.
+      </p>
+      <p>Si vous avez un empêchement couvert, demandez le remboursement depuis la page de votre billet, avec un justificatif. La compagnie l’étudie et répond seule. Votre billet reste valable en attendant. Si elle accepte, vous récupérez tout le prix du billet, votre billet est annulé pour de bon et la compagnie peut le remettre en vente. Si elle refuse, elle vous dit pourquoi et vous gardez votre billet. Les frais de commande et le prix de l’assurance ne sont pas rendus. L’assurance ne suit pas un billet envoyé ou revendu. Si l’événement est annulé, c’est l’article 7 qui s’applique et l’assurance vous est rendue aussi.</p>
+
       <h2>7. Annulation, report ou changement</h2>
       <ul>
         <li>

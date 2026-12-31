@@ -62,6 +62,8 @@ export const ACCESS: Record<Access, { name: string; can: string }> = {
 export class InvitationMail implements Mailable<{
   from: string;
   team: string;
+  /** Équipe d'une compagnie d'assurance : les rôles n'y ouvrent pas les mêmes choses. */
+  insurer?: boolean;
   access: Access;
   token: string;
   days: number;
@@ -70,6 +72,7 @@ export class InvitationMail implements Mailable<{
   render(d: {
     from: string;
     team: string;
+    insurer?: boolean;
     access: Access;
     token: string;
     days: number;
@@ -79,7 +82,7 @@ export class InvitationMail implements Mailable<{
       subject: `${d.from} vous invite dans l’équipe ${d.team}`,
       html: page(`<p style="margin-top:0">Bonjour,</p>
 <p><b>${esc(d.from)}</b> vous invite dans l’équipe <b>${esc(d.team)}</b>.</p>
-<p style="background:#FCE8EB;border-radius:12px;padding:16px 18px">Votre rôle : <b>${ACCESS[d.access].name}</b><br>${ACCESS[d.access].can}</p>
+<p style="background:#FCE8EB;border-radius:12px;padding:16px 18px">Votre rôle : <b>${ACCESS[d.access].name}</b><br>${d.insurer && d.access === 'assistant' ? 'Vous pourrez répondre aux demandes des clients.' : ACCESS[d.access].can}</p>
 ${button(`${site}/invitation/${d.token}`, 'Créer mon accès')}
 <p style="${small}">Ce lien est personnel et valable ${d.days} jours. Vous ne connaissez pas cette personne ? Ignorez cet e-mail.</p>`),
     };

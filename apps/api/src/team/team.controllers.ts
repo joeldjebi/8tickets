@@ -46,7 +46,7 @@ class AcceptDto {
 }
 
 /** Réservé aux responsables, et au super admin pour l'équipe 8Tickets. */
-@Role('organizer')
+@Role('organizer', 'insurer')
 @Controller('team')
 export class TeamController {
   constructor(private readonly team: TeamService) {}

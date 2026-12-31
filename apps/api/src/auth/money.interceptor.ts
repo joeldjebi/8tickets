@@ -27,7 +27,8 @@ export const withoutMoney = (value: unknown): unknown => {
 export class MoneyInterceptor implements NestInterceptor {
   intercept(ctx: ExecutionContext, next: CallHandler) {
     const { user } = ctx.switchToHttp().getRequest<{ user?: CurrentUser }>();
-    return user?.access === 'assistant'
+    // Chez une compagnie d'assurance, répondre à une demande, c'est accepter un montant.
+    return user?.access === 'assistant' && user.role !== 'insurer'
       ? next.handle().pipe(map(withoutMoney))
       : next.handle();
   }

@@ -3,12 +3,12 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useAction } from './action';
-import { send } from './client';
+import { espaceDe, send } from './client';
 import { Affiche } from './decor';
 
 const chezSoi = async () => {
   const me = await send<{ role: string }>('/auth/me', 'GET');
-  window.location.assign(me.role === 'organizer' ? '/organisateur' : '/admin');
+  window.location.assign(espaceDe(me.role));
 };
 
 /** Mot de passe oublié : l'adresse, puis le code reçu et le nouveau mot de passe. */
@@ -98,6 +98,8 @@ export interface Invitation {
   email: string;
   team: string;
   access: keyof typeof PEUT;
+  /** L'espace d'une compagnie d'assurance. */
+  insurer?: boolean;
 }
 /** Première connexion d'une personne invitée dans une équipe. */
 export function Rejoindre({ token, invitation: i }: { token: string; invitation: Invitation | null }) {
@@ -119,7 +121,7 @@ export function Rejoindre({ token, invitation: i }: { token: string; invitation:
         >
           <h1>Rejoignez {i.team}</h1>
           <p>
-            Votre adresse de connexion : <b>{i.email}</b>. {PEUT[i.access]}
+            Votre adresse de connexion : <b>{i.email}</b>. {i.insurer ? (i.access === 'owner' ? 'Vous pourrez faire votre offre et répondre aux demandes.' : 'Vous pourrez répondre aux demandes des clients.') : PEUT[i.access]}
           </p>
           <input type="hidden" name="email" autoComplete="username" value={i.email} readOnly />
           <label>

@@ -8,7 +8,7 @@ export default async function Page() {
   return (
     <>
       <Titre titre="Équipe">Chacun a son propre accès : personne n’a besoin de votre mot de passe.</Titre>
-      <Equipe initial={team!} admin={false} />
+      <Equipe initial={team!} espace="orga" />
     </>
   );
 }

@@ -53,7 +53,7 @@ export class ReportsService {
       run(sql`
         select count(*)::int as orders,
                coalesce(sum(o.total_xof), 0)::float8 as "totalXof",
-               coalesce(sum(o.total_xof - o.fee_xof), 0)::float8 as "ticketsXof",
+               coalesce(sum(o.total_xof - o.fee_xof - o.insurance_xof), 0)::float8 as "ticketsXof",
                coalesce(sum(o.fee_xof), 0)::float8 as "feesXof",
                coalesce(sum(o.commission_xof), 0)::float8 as "commissionXof",
                coalesce(sum(s.count), 0)::int as seats,
@@ -70,7 +70,7 @@ export class ReportsService {
     const top = (key: SQL, label: SQL) =>
       run(sql`
         select ${key} as id, ${label} as name, sum(s.count)::int as seats,
-               sum(o.total_xof - o.fee_xof)::float8 as "ticketsXof"
+               sum(o.total_xof - o.fee_xof - o.insurance_xof)::float8 as "ticketsXof"
           ${sales} group by 1, 2 order by 4 desc, 3 desc limit 8`);
     const [
       now,
@@ -94,7 +94,7 @@ export class ReportsService {
             from generate_series(date_trunc(${unit}, ${from}::timestamp),
                                  ${to}::timestamp, ${step}::interval) d
             left join (select date_trunc(${unit}, o.paid_at at time zone 'UTC') as day,
-                              o.total_xof - o.fee_xof as xof, o.total_xof as total,
+                              o.total_xof - o.fee_xof - o.insurance_xof as xof, o.total_xof as total,
                               s.count as seats ${sales}) x on x.day = d
            group by d order by d`),
       run(sql`
@@ -150,7 +150,7 @@ export class ReportsService {
       this.rows(sql`
         select count(*)::int as orders, coalesce(sum(s.count), 0)::int as seats,
                coalesce(sum(o.total_xof), 0)::float8 as "totalXof",
-               coalesce(sum(o.total_xof - o.fee_xof), 0)::float8 as "ticketsXof",
+               coalesce(sum(o.total_xof - o.fee_xof - o.insurance_xof), 0)::float8 as "ticketsXof",
                coalesce(sum(o.fee_xof), 0)::float8 as "feesXof",
                coalesce(sum(o.commission_xof), 0)::float8 as "commissionXof"
           ${scope(f, range)}`),
@@ -167,9 +167,9 @@ export class ReportsService {
     const list = await this.rows(sql`
       select o.id, e.id as "eventId", e.title as event, g.id as "orgId", g.name as organization,
              o.phone, o.email, o.total_xof as "totalXof",
-             (o.total_xof - o.fee_xof) as "ticketsXof", o.fee_xof as "feeXof",
+             (o.total_xof - o.fee_xof - o.insurance_xof) as "ticketsXof", o.fee_xof as "feeXof",
              o.commission_xof as "commissionXof", o.commission_bp as "commissionBp",
-             (o.total_xof - o.fee_xof - o.commission_xof) as "netXof",
+             (o.total_xof - o.fee_xof - o.insurance_xof - o.commission_xof) as "netXof",
              ${at(sql`o.paid_at`)} as "paidAt", p.method, p.provider, p.reference, s.count,
              (select array_agg(seat order by seat) from order_seats where order_id = o.id) as seats,
              (select coalesce(json_agg(json_build_object('name', category, 'count', n) order by category), '[]'::json)
@@ -192,7 +192,7 @@ export class ReportsService {
         select count(*)::int as buyers, count(*) filter (where n > 1)::int as loyal,
                coalesce(sum(xof), 0)::float8 as "ticketsXof",
                coalesce(sum(n), 0)::int as orders, coalesce(sum(seats), 0)::int as seats
-          from (select count(*) as n, sum(s.count) as seats, sum(o.total_xof - o.fee_xof) as xof
+          from (select count(*) as n, sum(s.count) as seats, sum(o.total_xof - o.fee_xof - o.insurance_xof) as xof
                   ${scope(f, period(f))} and ${buyer} is not null group by ${buyer}) b`),
     ]);
     return { list, totals, ...pages(page, totals.buyers) };
@@ -209,7 +209,7 @@ export class ReportsService {
              (array_agg(o.email order by o.paid_at desc) filter (where o.email is not null))[1] as email,
              count(*)::int as orders, sum(s.count)::int as seats,
              sum(o.total_xof)::float8 as "totalXof",
-             sum(o.total_xof - o.fee_xof)::float8 as "ticketsXof",
+             sum(o.total_xof - o.fee_xof - o.insurance_xof)::float8 as "ticketsXof",
              array_agg(distinct e.title) as events,
              ${at(sql`min(o.paid_at)`)} as "firstAt", ${at(sql`max(o.paid_at)`)} as "lastAt"
         ${scope(f, period(f))} and ${buyer} is not null
@@ -348,7 +348,7 @@ export class ReportsService {
         left join venues v on v.id = e.venue_id
         cross join lateral (
           select count(*)::int as orders,
-                 coalesce(sum(o.total_xof - o.fee_xof), 0)::float8 as "revenueXof",
+                 coalesce(sum(o.total_xof - o.fee_xof - o.insurance_xof), 0)::float8 as "revenueXof",
                  coalesce(sum(o.commission_xof), 0)::float8 as "commissionXof",
                  coalesce(sum((select count(*) from order_seats where order_id = o.id)), 0)::int as sold
             from orders o where o.event_id = e.id and o.status = 'paid') x
@@ -410,7 +410,7 @@ export class ReportsService {
            where organization_id = g.id order by access <> 'owner', created_at limit 1) u on true
         cross join lateral (
           select count(*)::int as orders,
-                 coalesce(sum(o.total_xof - o.fee_xof), 0)::float8 as "revenueXof",
+                 coalesce(sum(o.total_xof - o.fee_xof - o.insurance_xof), 0)::float8 as "revenueXof",
                  coalesce(sum(o.commission_xof), 0)::float8 as "commissionXof",
                  coalesce(sum((select count(*) from order_seats where order_id = o.id)), 0)::int as seats
             from orders o join events e on e.id = o.event_id
@@ -832,7 +832,7 @@ function attendees(f: Filters) {
         left join guest_passes i on i.order_id = o.id
         left join paper_tickets t on t.seat_id = s.id
         left join checkins k on k.seat_id = s.id and k.accepted
-       where s.active and e.status = 'published'
+       where s.active and s.claimed_at is null and e.status = 'published'
          and (o.status = 'paid' or (o.status = 'paper' and (t.sold_at is not null or k.id is not null)))
          ${scopeEvent(f)} ${between(sql`e.starts_at`, period(f))}) a
      where true

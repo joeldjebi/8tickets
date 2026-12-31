@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { reason, send } from './client';
+import { espaceDe, reason, send } from './client';
 import { Affiche } from './decor';
 
 export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
@@ -28,7 +28,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
         return;
       } else await send('/auth/login', 'POST', body);
       const me = await send<{ role: string }>('/auth/me', 'GET');
-      window.location.assign(me.role === 'organizer' ? '/organisateur' : '/admin');
+      window.location.assign(espaceDe(me.role));
     } catch (err) {
       setError(reason(err));
       setBusy(false);

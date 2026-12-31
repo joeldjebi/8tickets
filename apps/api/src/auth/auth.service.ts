@@ -16,6 +16,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { DB, type Database } from '../db/db.module.js';
 import {
   type Access,
+  insurers,
   organizations,
   passwordResets,
   sessions,
@@ -44,10 +45,12 @@ export interface CurrentUser {
   id: string;
   email: string;
   name: string;
-  role: 'organizer' | 'admin' | 'super_admin';
+  role: 'organizer' | 'admin' | 'super_admin' | 'insurer';
   /** Toujours `owner` pour un super admin, jamais pour un `admin`. */
   access: Access;
   organizationId: string | null;
+  insurerId: string | null;
+  /** Nom de sa structure, ou de sa compagnie d'assurance. */
   organization: string | null;
 }
 
@@ -188,11 +191,15 @@ export class AuthService {
         role: users.role,
         access: users.access,
         organizationId: users.organizationId,
-        organization: organizations.name,
+        insurerId: users.insurerId,
+        organization: sql<
+          string | null
+        >`coalesce(${organizations.name}, ${insurers.name})`,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))
       .leftJoin(organizations, eq(organizations.id, users.organizationId))
+      .leftJoin(insurers, eq(insurers.id, users.insurerId))
       .where(
         and(
           eq(sessions.tokenHash, digest(token)),
